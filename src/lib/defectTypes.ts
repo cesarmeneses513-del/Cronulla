@@ -36,6 +36,23 @@ const byName = (a: DefectType, b: DefectType) => a.name.localeCompare(b.name);
 export const measuresFor = (defect: string, types: DefectType[] = DEFECT_TYPES): MeasureKind[] =>
   types.find(d => d.name === defect.trim().toUpperCase())?.measures || ['area', 'linear', 'quantity'];
 
+// A defect without the measurement its type needs (a "." or other text doesn't count).
+const isNumber = (v: unknown) => {
+  const s = String(v ?? '').trim();
+  return s !== '' && !isNaN(parseFloat(s.replace(',', '.')));
+};
+export const missingMeasure = (
+  item: { defect: string; baseM?: string; heightM?: string; linearMeters?: string; quantity?: string },
+  types: DefectType[] = DEFECT_TYPES
+) => {
+  const has: Record<MeasureKind, boolean> = {
+    area: isNumber(item.baseM) && isNumber(item.heightM),
+    linear: isNumber(item.linearMeters),
+    quantity: isNumber(item.quantity),
+  };
+  return !measuresFor(item.defect || '', types).some(k => has[k]);
+};
+
 export async function fetchDefectTypes(): Promise<DefectType[]> {
   if (!supabase) return [...DEFECT_TYPES].sort(byName);
   const { data, error } = await supabase.from('defect_types').select('name, measures, hidden');

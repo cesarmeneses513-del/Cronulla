@@ -62,6 +62,8 @@ export interface FilterState {
   hasPhotosOnly: boolean;
   // Only defects without any photo.
   noPhotosOnly?: boolean;
+  // Only defects without the measurement their type needs.
+  noMeasuresOnly?: boolean;
   // Only defects the client has commented on.
   clientCommentOnly?: boolean;
   // From the profile: the defects this person started, took to During, or completed.

@@ -396,6 +396,7 @@ const DICT: Record<string, { en: string; fa: string }> = {
   'Notas': { en: 'Notes', fa: 'یادداشت‌ها' },
   'Acciones': { en: 'Actions', fa: 'اقدامات' },
   'Ver foto': { en: 'View photo', fa: 'دیدن عکس' },
+  'Sin medidas': { en: 'No measurements', fa: 'بدون اندازه' },
   'Sin fotos': { en: 'No photos', fa: 'بدون عکس' },
   'cant:': { en: 'qty:', fa: 'تعداد:' },
   'Editar': { en: 'Edit', fa: 'ویرایش' },

@@ -6,7 +6,7 @@ import { RoleSelectScreen, AppRole, AccessLevel, getStoredUserName, storeUserNam
 import { Profile, isUsable, roleOf, fetchMyProfile, signOut } from './lib/auth';
 import { joinPresence } from './lib/presence';
 import { Permission, PermissionsContext, RoleKey, ROLES, defaultTable, fetchPermissionTable, jobTitleOf } from './lib/permissions';
-import { DEFECT_TYPES, DefectTypesContext, fetchDefectTypes } from './lib/defectTypes';
+import { DEFECT_TYPES, DefectTypesContext, fetchDefectTypes, missingMeasure } from './lib/defectTypes';
 import { diffForHistory, logHistory } from './lib/history';
 import { useI18n, PHASE_LABEL } from './i18n';
 import { SortBar, SortState, sortDefects, parseStoredSort } from './components/SortBar';
@@ -823,6 +823,9 @@ export default function App() {
       if (f.noPhotosOnly && item.photos.length > 0) {
         return false;
       }
+      if (f.noMeasuresOnly && !missingMeasure(item, defectTypes)) {
+        return false;
+      }
       if (f.clientCommentOnly && !item.clientComment?.trim()) {
         return false;
       }
@@ -832,7 +835,7 @@ export default function App() {
 
       return true;
     });
-  }, [items]);
+  }, [items, defectTypes]);
   const filteredItems = useMemo(() => applyFilters(filters), [applyFilters, filters]);
   // The elevation grid always shows every drop and level; the selected ones are highlighted.
   const elevationItems = useMemo(

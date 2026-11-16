@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Search, X, SlidersHorizontal, LayoutGrid, Rows3, Grid3X3, Table2, Check } from 'lucide-react';
 import { DefectItem, FilterState } from '../types/inspection';
 import { canonicalPerson } from '../lib/people';
+import { missingMeasure, useDefectTypes } from '../lib/defectTypes';
 import { useI18n, STATUS_LABEL, URGENCY_LABEL } from '../i18n';
 
 export type ViewMode = 'rows' | 'photos' | 'matrix' | 'table';
@@ -39,6 +40,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
     filters.technicians.length +
     (filters.hasPhotosOnly ? 1 : 0) +
     (filters.noPhotosOnly ? 1 : 0) +
+    (filters.noMeasuresOnly ? 1 : 0) +
     (filters.clientCommentOnly ? 1 : 0) +
     (filters.myWork ? 1 : 0);
 
@@ -219,6 +221,7 @@ export const FilterPanel: React.FC<{
   compact?: boolean;
 }> = ({ items, filters, onFilterChange, compact = false }) => {
   const { t } = useI18n();
+  const { types } = useDefectTypes();
   // Extract unique values
   const uniqueStages = Array.from(new Set(items.map(i => i.orientation).filter(Boolean))).sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true })
@@ -403,6 +406,21 @@ export const FilterPanel: React.FC<{
             }`}
           >
             {t('Sin fotos')} ({stageItems.filter(i => i.photos.length === 0).length})
+          </button>
+        </div>
+
+        {/* Measurements: defects without the one their type needs */}
+        <label className="font-semibold text-slate-700 block pt-2">{t('Medidas')}</label>
+        <div className="flex flex-wrap gap-1 pr-1">
+          <button
+            onClick={() => onFilterChange({ ...filters, noMeasuresOnly: !filters.noMeasuresOnly })}
+            className={`px-2 py-0.5 rounded text-[11px] border transition-colors whitespace-nowrap ${
+              filters.noMeasuresOnly
+                ? 'bg-slate-800 text-white border-slate-800 font-medium'
+                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+            }`}
+          >
+            {t('Sin medidas')} ({stageItems.filter(i => missingMeasure(i, types)).length})
           </button>
         </div>
 
