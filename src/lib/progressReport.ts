@@ -330,7 +330,7 @@ export function buildReportHtml(o: ReportOptions): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Progress Report ${esc(o.reportNumber)} – ${esc(o.projectName)}</title><style>${CSS}</style></head>
 <body>${html}
 <footer class="foot"><b>CPR Group Australia Pty Ltd</b> · ACN 153 265 475 · 1800 FACADE (322 233) · info@facadeupgrades.com.au · www.cprfacadeupgrades.com.au</footer>
-<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),600));</script></body></html>`;
+<script>if(window.parent===window)window.addEventListener('load',()=>setTimeout(()=>window.print(),600));</script></body></html>`;
 }
 
 const CSS = `

@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { X, FileText, ChevronDown, ChevronRight } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { X, FileText, ChevronDown, ChevronRight, Printer } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import { useDefectTypes } from '../lib/defectTypes';
@@ -96,10 +96,22 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
       return n;
     });
 
+  // The finished report, shown inside the app when it can't open in a new tab (installed app on
+  // the phone, pop-ups blocked).
+  const [preview, setPreview] = useState<string | null>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+
+  const remember = () => {
+    try {
+      const n = parseInt(reportNumber, 10);
+      localStorage.setItem(
+        storeKey(projectId),
+        JSON.stringify({ last: isNaN(n) ? stored.last : Math.max(n, stored.last || 0), client, reviewedBy })
+      );
+    } catch {}
+  };
+
   const create = () => {
-    // Opened right away (inside the click) so the browser doesn't block it.
-    const win = window.open('', '_blank');
-    if (!win) return;
     const html = buildReportHtml({
       projectName,
       address,
@@ -115,18 +127,42 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
       types,
       stageImage: s => stageImageFor(s)?.full || null,
     });
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    try {
-      const n = parseInt(reportNumber, 10);
-      localStorage.setItem(
-        storeKey(projectId),
-        JSON.stringify({ last: isNaN(n) ? stored.last : Math.max(n, stored.last || 0), client, reviewedBy })
-      );
-    } catch {}
-    onClose();
+    remember();
+    // Installed app (home screen): a new tab would open outside it, empty. Show it here instead.
+    const standalone =
+      window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+    const win = standalone ? null : window.open('', '_blank');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      onClose();
+    } else {
+      setPreview(html);
+    }
   };
+
+  if (preview) {
+    return (
+      <div className="fixed inset-0 z-50 bg-slate-900 flex flex-col">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900 text-white" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+          <button onClick={onClose} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-white/10 hover:bg-white/20">
+            <X className="w-4 h-4" />
+            {t('Cerrar')}
+          </button>
+          <span className="text-xs font-semibold truncate">{t('Informe de avance')} {reportNumber}</span>
+          <button
+            onClick={() => frameRef.current?.contentWindow?.print()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 hover:bg-slate-100"
+          >
+            <Printer className="w-4 h-4" />
+            {t('Imprimir / PDF')}
+          </button>
+        </div>
+        <iframe ref={frameRef} srcDoc={preview} title="report" className="flex-1 w-full bg-white" />
+      </div>
+    );
+  }
 
   const tab = (value: Range, label: string) => (
     <button
@@ -230,7 +266,9 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
               <input value={reviewedBy} onChange={e => setReviewedBy(e.target.value)} className={field} />
             </label>
           </div>
-          <p className="text-[11px] text-slate-500">{t('El informe se abre en otra pestaña: usa Imprimir → Guardar como PDF.')}</p>
+          <p className="text-[11px] text-slate-500">
+            {included.length === 0 ? t('No hay defectos trabajados en este periodo: elige otras fechas.') : t('El informe se abre en otra pestaña: usa Imprimir → Guardar como PDF.')}
+          </p>
         </div>
 
         <div className="flex justify-end gap-2 px-5 py-3 border-t border-slate-200">

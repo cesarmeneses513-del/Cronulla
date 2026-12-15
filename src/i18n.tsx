@@ -45,6 +45,8 @@ const DICT: Record<string, { en: string; fa: string }> = {
   'Revisado por': { en: 'Reviewed by', fa: 'بررسی شده توسط' },
   'El informe se abre en otra pestaña: usa Imprimir → Guardar como PDF.': { en: 'The report opens in a new tab: use Print → Save as PDF.', fa: 'گزارش در زبانه جدید باز می‌شود: چاپ ← ذخیره به PDF.' },
   'Crear informe': { en: 'Create report', fa: 'ساخت گزارش' },
+  'Imprimir / PDF': { en: 'Print / PDF', fa: 'چاپ / PDF' },
+  'No hay defectos trabajados en este periodo: elige otras fechas.': { en: 'No defects were worked in this period: choose other dates.', fa: 'در این دوره نقصی کار نشده: تاریخ دیگری انتخاب کنید.' },
   "Con comentario del cliente": { en: "With client comment", fa: "با نظر مشتری" },
   "Ver técnicos conectados": { en: "See connected technicians", fa: "دیدن تکنیسین‌های آنلاین" },
   "Conectado ahora": { en: "Online now", fa: "اکنون آنلاین" },
