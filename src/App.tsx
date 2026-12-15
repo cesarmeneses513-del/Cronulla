@@ -17,6 +17,7 @@ import { canonicalPerson } from './lib/people';
 import { useNewVersion } from './lib/useNewVersion';
 import { usePullToRefresh, PULL_TRIGGER } from './lib/usePullToRefresh';
 import { WhatsNew } from './components/WhatsNew';
+import { ReportBuilder } from './components/ReportBuilder';
 import { setUploadedStageImages } from './data/stageImages';
 import { ProjectsScreen } from './components/ProjectsScreen';
 import { Project, fetchProjects, CURRENT_PROJECT, CHOSEN_PROJECT, DEFAULT_PROJECT, PICKING_PROJECT, openProject } from './lib/projects';
@@ -1386,6 +1387,7 @@ export default function App() {
   // Export CSV
   // Export CSV: the dialog chooses the columns and whether only the filtered defects go.
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isReportOpen, setIsReportOpen] = useState(false);
   const handleExportCsv = useCallback(() => setIsExportOpen(true), []);
   const handleDownloadCsv = useCallback((columns: string[], onlyFiltered: boolean) => {
     setIsExportOpen(false);
@@ -1470,7 +1472,7 @@ export default function App() {
   // Phones: pull the list down from the top to reload the data (or load the new version, if there is one).
   const pull = usePullToRefresh(
     () => (newVersion && safeToReloadRef.current ? window.location.reload() : handleReload()),
-    !!role && !!supabase && !isEditModalOpen && !isImportModalOpen && !lightboxItem && !isHistoryOpen && !isUsersOpen && !isExportOpen
+    !!role && !!supabase && !isEditModalOpen && !isImportModalOpen && !lightboxItem && !isHistoryOpen && !isUsersOpen && !isExportOpen && !isReportOpen
   );
 
   if (!role) {
@@ -1514,7 +1516,19 @@ export default function App() {
           onChanged={() => fetchProjects().then(setProjects)}
         />
         <Suspense fallback={null}>
-          {isUsersOpen && canOpenUsers && account && (
+          {isReportOpen && (
+        <ReportBuilder
+          items={items}
+          projectId={CURRENT_PROJECT}
+          projectName={project?.name || 'Cronulla'}
+          address={project?.address || ''}
+          coverUrl={project?.cover_url || ''}
+          preparedBy={account?.name || getStoredUserName() || ''}
+          onClose={() => setIsReportOpen(false)}
+        />
+      )}
+
+      {isUsersOpen && canOpenUsers && account && (
             <UsersPanel
               me={account}
               canManage={isAccountAdmin}
@@ -1684,6 +1698,7 @@ export default function App() {
         totalPhotos={totalPhotos}
         onNewDefect={can('defects.create') ? handleNewDefect : undefined}
         onExportCsv={can('csv.export') ? handleExportCsv : undefined}
+        onNewReport={effectiveRole && effectiveRole !== 'client' ? () => setIsReportOpen(true) : undefined}
         onOpenImportModal={can('csv.import') ? () => setIsImportModalOpen(true) : undefined}
         onRenumber={supabase && can('renumber') && CURRENT_PROJECT === DEFAULT_PROJECT ? handleRenumber : undefined}
         onOpenHistoryAllowed={can('history.view')}

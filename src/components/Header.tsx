@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { RefreshCw, Download, Upload, ListOrdered, Users, Plus, Undo2, History, FileSpreadsheet, ChevronDown, Database, LayoutGrid } from 'lucide-react';
+import { RefreshCw, Download, Upload, ListOrdered, Users, Plus, Undo2, History, FileSpreadsheet, ChevronDown, Database, LayoutGrid, FileText } from 'lucide-react';
 import { DefectItem, WorkStep } from '../types/inspection';
 import { useI18n } from '../i18n';
 import { ProfileSheet, levelBadgeClass, initialsOf } from './ProfileSheet';
@@ -14,6 +14,8 @@ interface HeaderProps {
   // Each action is passed only when the person's role allows it (missing = button hidden).
   onNewDefect?: () => void;
   onExportCsv?: () => void;
+  // Progress report (Data → Progress report).
+  onNewReport?: () => void;
   onOpenImportModal?: () => void;
   onOpenHistoryAllowed?: boolean;
   // Shortcut to the synced sheet (people who manage users).
@@ -52,6 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
   totalPhotos,
   onNewDefect,
   onExportCsv,
+  onNewReport,
   onOpenImportModal,
   onOpenHistoryAllowed = false,
   showSheetLink = false,
@@ -225,7 +228,7 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
           )}
 
-          {(onOpenImportModal || onExportCsv || onRenumber || onOpenUsers || showSheetLink) && (
+          {(onOpenImportModal || onExportCsv || onNewReport || onRenumber || onOpenUsers || showSheetLink) && (
           <div ref={dataRef} className="relative flex-1 sm:flex-none">
             <button
               onClick={() => setDataOpen(o => !o)}
@@ -279,6 +282,13 @@ export const Header: React.FC<HeaderProps> = ({
                   <button onClick={() => { setDataOpen(false); onExportCsv(); }} className={menuItem}>
                     <Download className="w-3.5 h-3.5" />
                     {t('Exportar')} CSV
+                  </button>
+                )}
+
+                {onNewReport && (
+                  <button onClick={() => { setDataOpen(false); onNewReport(); }} className={menuItem}>
+                    <FileText className="w-3.5 h-3.5" />
+                    {t('Informe de avance')}
                   </button>
                 )}
               </div>

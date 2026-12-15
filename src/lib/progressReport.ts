@@ -1,0 +1,382 @@
+import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
+import { DefectType, measuresFor } from './defectTypes';
+import { thumbUrl } from './thumb';
+
+// Progress report (Data → Progress report): the defects worked in a period, printed to PDF from
+// the browser. Written in English, the language of the clients.
+
+export interface ReportPeriod {
+  from: Date; // first day, 00:00
+  to: Date; // last day, 23:59:59
+}
+
+// Photo stamps are "dd/mm/yyyy" (local time on the phone).
+const parseDay = (s?: string): Date | null => {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((s || '').trim());
+  return m ? new Date(+m[3], +m[2] - 1, +m[1], 12) : null;
+};
+const inPeriod = (s: string | undefined, p: ReportPeriod) => {
+  const d = parseDay(s);
+  return !!d && d >= p.from && d <= p.to;
+};
+
+const photosOf = (item: DefectItem, phase: PhotoPhase) =>
+  (item.photos || []).filter((p): p is DefectPhoto => typeof p === 'object' && p.phase === phase);
+
+// Worked in the period: a photo taken in it, or the defect taken to During / completed in it.
+export const workedIn = (item: DefectItem, p: ReportPeriod) =>
+  (item.photos || []).some(ph => typeof ph === 'object' && inPeriod(ph.date, p)) ||
+  inPeriod(item.dateDuring, p) ||
+  inPeriod(item.dateCompleted, p);
+
+export const levelRank = (l: string) => {
+  const v = (l || '').toUpperCase().trim();
+  if (v === 'G' || v === 'LG') return -1;
+  if (v === 'R') return 100000;
+  const n = parseFloat(v.replace(/^L/, ''));
+  return isNaN(n) ? 50000 : n;
+};
+const dropRank = (d: string) => {
+  const n = parseFloat(d);
+  return isNaN(n) ? 1e9 : n;
+};
+export const byLocation = (a: DefectItem, b: DefectItem) =>
+  a.orientation.localeCompare(b.orientation, undefined, { numeric: true }) ||
+  dropRank(a.drop) - dropRank(b.drop) ||
+  levelRank(a.level) - levelRank(b.level) ||
+  a.rowNo.localeCompare(b.rowNo, undefined, { numeric: true });
+
+export interface ReportOptions {
+  projectName: string;
+  address: string;
+  coverUrl: string;
+  logoUrl: string;
+  period: ReportPeriod;
+  reportNumber: string;
+  client: string;
+  preparedBy: string;
+  reviewedBy: string;
+  // The defects in this issue (worked in the period, as chosen), and every defect of the project
+  // (for cumulative progress).
+  included: DefectItem[];
+  all: DefectItem[];
+  types: DefectType[];
+  stageImage: (stage: string) => string | null;
+}
+
+const esc = (s: unknown) =>
+  String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const fmtDate = (d: Date) => d.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+const fmtShort = (s?: string) => {
+  const d = parseDay(s);
+  return d ? d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+};
+const abs = (url: string) => (url.startsWith('/') ? window.location.origin + url : url);
+// JPEG previews: Chrome keeps them compressed inside the PDF (WebP ones would be stored raw).
+const img = (url: string, w: number) => {
+  const t = thumbUrl(url, w);
+  return abs(t.startsWith('/api/thumb') ? `${t}&f=jpg` : t);
+};
+const num = (v?: string) => {
+  const n = parseFloat(String(v ?? '').replace(',', '.'));
+  return isNaN(n) ? 0 : n;
+};
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const stageShort = (s: string) => s.replace(/^STAGE\s*/i, 'St');
+const loc = (d: DefectItem) => `${stageShort(d.orientation)} / D${d.drop} / L${d.level}`;
+const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+
+const statusOf = (d: DefectItem) =>
+  d.status === 'COMPLETED' ? 'Completed' : d.status === 'IN PROGRESS' ? 'In progress' : 'Not started';
+const pill = (d: DefectItem) => {
+  const s = statusOf(d);
+  const cls = s === 'Completed' ? 'ok' : s === 'In progress' ? 'wip' : 'todo';
+  return `<span class="pill ${cls}">${s}</span>`;
+};
+const tick = (on: boolean) => (on ? '<span class="tick">✓</span>' : '<span class="dash">—</span>');
+
+// Quantity of a defect in its type's unit (m², Lm, units), for the progress-by-type table.
+const measureOf = (d: DefectItem, types: DefectType[]) => {
+  const m = measuresFor(d.defect, types)[0];
+  if (m === 'area') return { unit: 'm²', value: num(d.baseM) * num(d.heightM) };
+  if (m === 'linear') return { unit: 'Lm', value: num(d.linearMeters) };
+  return { unit: 'unit', value: num(d.quantity) };
+};
+
+export function buildReportHtml(o: ReportOptions): string {
+  const { period, included, all, types } = o;
+  const periodText = `${fmtDate(period.from)} – ${fmtDate(period.to)}`;
+  const today = fmtDate(new Date());
+  const stages = [...new Set(included.map(d => d.orientation))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const stagesText = stages.map(titleCase).join(' and ');
+  const has = (d: DefectItem, ph: PhotoPhase) => photosOf(d, ph).length > 0;
+  const total = included.length;
+  const nB = included.filter(d => has(d, 'BEFORE')).length;
+  const nD = included.filter(d => has(d, 'IN PROGRESS')).length;
+  const nA = included.filter(d => has(d, 'COMPLETED')).length;
+  const completed = included.filter(d => d.status === 'COMPLETED').length;
+  const inProgress = included.filter(d => d.status === 'IN PROGRESS').length;
+  const pending = total - completed - inProgress;
+  const completedThis = included.filter(d => d.status === 'COMPLETED' && inPeriod(d.dateCompleted, period)).length;
+  const team = [
+    ...new Set(
+      included.flatMap(d => (d.photos || []).filter((p): p is DefectPhoto => typeof p === 'object' && !!p.by && inPeriod(p.date, period)).map(p => p.by!))
+    ),
+  ];
+  const typesWorked = [...new Set(included.map(d => titleCase(d.defect)))];
+  const fullyDocumented = included.filter(d => has(d, 'BEFORE') && has(d, 'IN PROGRESS') && has(d, 'COMPLETED')).length;
+
+  const header = (section: string) =>
+    `<div class="run"><span>${esc(section)}</span><span>PROGRESS REPORT · ${esc(o.projectName.toUpperCase())}</span></div>`;
+
+  // ── Cover
+  let html = `<section class="page cover">
+    <div class="brand"><img src="${esc(abs(o.logoUrl))}" alt="CPR"/><div class="brand-r"><b>CPR Group Australia Pty Ltd</b><span>Façade Upgrade Specialists</span></div></div>
+    <div class="cover-head"><h1>PROGRESS<br/>REPORT</h1><div class="period"><small>REPORTING PERIOD</small><div>${esc(periodText)}</div></div></div>
+    <h2 class="proj">${esc(o.projectName)}</h2>
+    <div class="addr">${esc(o.address)}</div>
+    <div class="scope">Façade Remediation · ${esc(stagesText || '—')}</div>
+    ${o.coverUrl ? `<div class="hero"><img src="${esc(img(o.coverUrl, 1400))}"/><span>PROGRESS REPORT · ${esc(today.toUpperCase())}</span></div>` : ''}
+    <div class="meta">
+      <div><small>REPORTING PERIOD</small>${esc(periodText)}</div>
+      <div><small>REPORT NUMBER</small>${esc(o.reportNumber || '—')}</div>
+      <div><small>REPORT DATE</small>${esc(today)}</div>
+      <div><small>CLIENT / CONTACT</small>${esc(o.client || '—')}</div>
+      <div><small>PREPARED BY</small>${esc(o.preparedBy || '—')}</div>
+      <div><small>REVIEWED BY</small>${esc(o.reviewedBy || '—')}</div>
+    </div>
+  </section>`;
+
+  // ── 01 overview + 02 summary
+  html += `<section class="page">${header('PROJECT OVERVIEW')}
+    <h3><i>01</i> Project overview</h3>
+    <table class="kv">
+      <tr><th>PROJECT</th><td>${esc(o.projectName)} – Façade Remediation</td></tr>
+      <tr><th>LOCATION</th><td>${esc(o.address || '—')}</td></tr>
+      <tr><th>ACTIVE STAGE</th><td>${esc(stagesText || '—')}</td></tr>
+      <tr><th>REPORTING PERIOD</th><td>${esc(periodText)}</td></tr>
+    </table>
+    <h3><i>02</i> Defect &amp; repair register — summary</h3>
+    <p>Data extracted from CPR Inspection Gallery as at ${esc(today)}. This summary covers ${esc(stagesText || 'the stages worked')}.</p>
+    <div class="kpis">
+      <div class="k blue"><small>TOTAL DEFECTS</small><b>${total}</b><span>Included in this issue</span></div>
+      <div class="k"><small>BEFORE</small><b>${nB}</b><span>Before evidence captured</span></div>
+      <div class="k amber"><small>DURING</small><b>${nD}</b><span>Repair in progress</span></div>
+      <div class="k green"><small>AFTER</small><b class="g">${nA}</b><span>Repair completed</span></div>
+      <div class="k grey"><small>PENDING</small><b>${pending}</b><span>Not yet in remediation</span></div>
+    </div>
+    <div class="bar-box">
+      <div class="bar-top"><b class="g big">${pct(completed, total)}%</b> of the defects in this issue resolved <span class="chip">▲ ${completedThis} completed this period</span></div>
+      <div class="bar"><i style="width:${pct(completed, total)}%" class="bg-g"></i><i style="width:${pct(inProgress, total)}%" class="bg-a"></i></div>
+      <div class="legend"><span><em class="dot g"></em>Completed ${completed}</span><span><em class="dot a"></em>In progress ${inProgress}</span><span><em class="dot n"></em>Pending ${pending}</span><span class="r">This period: <b>${total}</b> worked · <b>${completedThis}</b> completed</span></div>
+    </div>
+  </section>`;
+
+  // ── 03 work completed
+  const perStage = stages.map(s => {
+    const list = included.filter(d => d.orientation === s);
+    const ts = [...new Set(list.map(d => titleCase(d.defect)))];
+    const allDone = list.every(d => d.status === 'COMPLETED');
+    return { s, list, ts, allDone };
+  });
+  const main = [...perStage].sort((a, b) => b.list.length - a.list.length)[0];
+  html += `<section class="page">${header('WORK COMPLETED THIS PERIOD')}
+    <h3><i>03</i> Work completed this period</h3>
+    <p>The following remediation works were carried out between ${esc(fmtDate(period.from))} and ${esc(fmtDate(period.to))}.
+    ${main ? `Works during this reporting period focused primarily on ${esc(titleCase(main.s))}.` : ''}
+    ${team.length ? `Field activities carried out by the site team (${esc(team.join(', '))})` : 'Field activities'} included ${esc(typesWorked.join(', ').toLowerCase() || 'façade repairs')}.
+    A total of ${total} defects recorded active field work during this period, with photographic evidence uploaded to the system.
+    Of the ${total} defects worked, ${fullyDocumented} have been fully documented (Before / During / After) and ${completed} are completed.</p>
+    <h4>Summary of stages worked this period</h4>
+    <table class="grid"><thead><tr><th>STAGE</th><th>WORKS CARRIED OUT THIS PERIOD</th><th class="n">DEFECTS WORKED</th><th>STATUS</th></tr></thead><tbody>
+    ${perStage
+      .map(
+        x =>
+          `<tr><td><b>${esc(titleCase(x.s))}</b></td><td>${esc(x.ts.join(', '))}</td><td class="n"><b>${x.list.length}</b></td><td><span class="pill ${x.allDone ? 'ok' : 'wip'}">${x.allDone ? 'Completed' : 'In progress'}</span></td></tr>`
+      )
+      .join('')}
+    </tbody></table>
+  </section>`;
+
+  // ── 04 stage by stage
+  html += `<section class="page intro">${header('STAGE-BY-STAGE PROGRESS')}
+    <h3><i>04</i> Stage-by-stage progress</h3>
+    <p>The remediation works carried out on each active stage: the façade reference drawing, the drop/level grid with every defect worked this period marked, and the Before / During / After photographic evidence for each defect.</p>`;
+  perStage.forEach((x, si) => {
+    const list = [...x.list].sort(byLocation);
+    const drops = [...new Set(list.map(d => d.drop))].sort((a, b) => dropRank(a) - dropRank(b));
+    const levels = [...new Set(list.map(d => d.level))].sort((a, b) => levelRank(b) - levelRank(a));
+    const fcrs = o.stageImage(x.s);
+    const numOf = new Map(list.map((d, i) => [d.id, i + 1]));
+    html += `<div class="stage-head"><small>4.${si + 1} · STAGE</small><h3>${esc(titleCase(x.s))}</h3>
+      <span><b>${list.length}</b> defects worked · Drops D${esc(drops[0])}–D${esc(drops[drops.length - 1])} · L${esc(levels[levels.length - 1])}–L${esc(levels[0])}</span></div>
+      ${fcrs ? `<div class="fcrs"><img src="${esc(img(fcrs, 1400))}"/><small>Façade reference drawing — ${esc(titleCase(x.s))}</small></div>` : ''}
+      <table class="matrix"><thead><tr><th>Level / Drop</th>${drops.map(d => `<th>D${esc(d)}</th>`).join('')}</tr></thead><tbody>
+      ${levels
+        .map(
+          l =>
+            `<tr><th>L${esc(l)}</th>${drops
+              .map(d => {
+                const here = list.filter(z => z.drop === d && z.level === l);
+                return `<td>${here
+                  .map(z => `<span class="mk ${z.status === 'COMPLETED' ? 'ok' : z.status === 'IN PROGRESS' ? 'wip' : 'todo'}">${numOf.get(z.id)}</span>`)
+                  .join('')}</td>`;
+              })
+              .join('')}</tr>`
+        )
+        .join('')}
+      </tbody></table>
+      <div class="legend small"><span><em class="dot g"></em>Completed</span><span><em class="dot a"></em>In progress</span><span><em class="dot n"></em>Not started</span></div>
+      <table class="grid"><thead><tr><th>#</th><th>DEFECT</th><th>LOCATION</th><th>DEFECT TYPE</th><th class="c">BEFORE</th><th class="c">DURING</th><th class="c">AFTER</th><th>STATUS</th></tr></thead><tbody>
+      ${list
+        .map(
+          (d, i) =>
+            `<tr><td><span class="mk ${d.status === 'COMPLETED' ? 'ok' : d.status === 'IN PROGRESS' ? 'wip' : 'todo'}">${i + 1}</span></td><td><b>#${esc(d.rowNo)}</b></td><td>${esc(loc(d))}</td><td>${esc(titleCase(d.defect))}</td><td class="c">${tick(has(d, 'BEFORE'))}</td><td class="c">${tick(has(d, 'IN PROGRESS'))}</td><td class="c">${tick(has(d, 'COMPLETED'))}</td><td>${pill(d)}</td></tr>`
+        )
+        .join('')}
+      </tbody></table>
+      <h4>Photographic evidence — ${esc(titleCase(x.s))}</h4>
+      <table class="evidence"><thead><tr><th>DEFECT</th><th>BEFORE</th><th>DURING</th><th>AFTER</th></tr></thead><tbody>
+      ${list
+        .map((d, i) => {
+          const cell = (ph: PhotoPhase) => {
+            const ps = photosOf(d, ph);
+            if (!ps.length) return `<div class="empty">— <br/>NOT YET CAPTURED</div>`;
+            // The newest two (this period's first).
+            const pick = [...ps].sort((a, b) => (inPeriod(b.date, period) ? 1 : 0) - (inPeriod(a.date, period) ? 1 : 0)).slice(0, 2);
+            return pick
+              .map(
+                p =>
+                  `<figure><img src="${esc(img(p.url, 480))}"/>${inPeriod(p.date, period) ? '<b class="new">NEW THIS PERIOD</b>' : ''}<figcaption>${esc([fmtShort(p.date), p.by].filter(Boolean).join(' · '))}</figcaption></figure>`
+              )
+              .join('');
+          };
+          return `<tr><td class="who"><span class="mk ${d.status === 'COMPLETED' ? 'ok' : d.status === 'IN PROGRESS' ? 'wip' : 'todo'}">${i + 1}</span> <b>#${esc(d.rowNo)}</b><br/>${esc(loc(d))}<br/><span class="muted">${esc(titleCase(d.defect))}</span><br/>${pill(d)}</td><td>${cell('BEFORE')}</td><td>${cell('IN PROGRESS')}</td><td>${cell('COMPLETED')}</td></tr>`;
+        })
+        .join('')}
+      </tbody></table>`;
+  });
+  html += `</section>`;
+
+  // ── 05 traceability
+  html += `<section class="page">${header('DEFECT TRACEABILITY MATRIX — B / D / A')}
+    <h3><i>05</i> Defect traceability matrix — B / D / A</h3>
+    <p>Every defect worked during this reporting period, sorted by drop and level within each stage, with its photographic evidence status and remediation progress.</p>
+    <div class="kpis four"><div class="k blue"><b>${total}</b><small>TOTAL</small></div><div class="k green"><b>${completed}</b><small>COMPLETED</small></div><div class="k amber"><b>${inProgress}</b><small>IN PROGRESS</small></div><div class="k grey"><b>${pending}</b><small>NOT STARTED</small></div></div>
+    <table class="grid"><thead><tr><th>DEFECT</th><th>LOCATION</th><th>DEFECT TYPE</th><th class="c">B</th><th class="c">D</th><th class="c">A</th><th>STATUS</th></tr></thead><tbody>
+    ${perStage
+      .map(
+        x =>
+          `<tr class="band"><td colspan="7">${esc(titleCase(x.s).toUpperCase())} · ${x.list.length} DEFECTS</td></tr>` +
+          [...x.list]
+            .sort(byLocation)
+            .map(
+              d =>
+                `<tr><td><b>#${esc(d.rowNo)}</b></td><td>${esc(loc(d))}</td><td>${esc(titleCase(d.defect))}</td><td class="c">${tick(has(d, 'BEFORE'))}</td><td class="c">${tick(has(d, 'IN PROGRESS'))}</td><td class="c">${tick(has(d, 'COMPLETED'))}</td><td>${pill(d)}</td></tr>`
+            )
+            .join('')
+      )
+      .join('')}
+    </tbody></table>
+    <p class="note">B = Before photo · D = During (repair in progress) · A = After photo (repair completed) · ✓ = evidence uploaded · — = not yet captured</p>
+  </section>`;
+
+  // ── 06 overall progress (whole stages, cumulative) + 07 by defect type
+  const stageAll = stages.map(s => {
+    const list = all.filter(d => d.orientation === s);
+    const done = list.filter(d => d.status === 'COMPLETED').length;
+    const wip = list.filter(d => d.status === 'IN PROGRESS').length;
+    return { s, n: list.length, done, wip };
+  });
+  const sum = stageAll.reduce((a, x) => ({ n: a.n + x.n, done: a.done + x.done, wip: a.wip + x.wip }), { n: 0, done: 0, wip: 0 });
+  const scope = all.filter(d => stages.includes(d.orientation));
+  const byType = [...new Set(scope.map(d => d.defect))].sort().map(t => {
+    const list = scope.filter(d => d.defect === t);
+    const unit = measureOf(list[0], types).unit;
+    const q = (l: DefectItem[]) => l.reduce((a, d) => a + measureOf(d, types).value, 0);
+    const done = list.filter(d => d.status === 'COMPLETED');
+    const wip = list.filter(d => d.status === 'IN PROGRESS');
+    const doneThis = done.filter(d => inPeriod(d.dateCompleted, period));
+    const allQ = q(list);
+    return { t, unit, n: list.length, q: allQ, wip: wip.length, qw: q(wip), done: done.length, qd: q(done), rem: list.length - done.length, qr: allQ - q(done), dt: doneThis.length, qdt: q(doneThis), p: allQ ? pct(q(done), allQ) : pct(done.length, list.length) };
+  });
+  const qty = (v: number, unit: string) => (v ? `<br/><span class="muted">${Math.round(v * 100) / 100} ${unit}</span>` : '');
+  html += `<section class="page">${header('OVERALL PROGRESS STATUS')}
+    <h3><i>06</i> Overall progress status</h3>
+    <p>Cumulative defect resolution across the stages in this issue (every defect of each stage, not only this period's), as at ${esc(today)}.</p>
+    <table class="grid"><thead><tr><th>STAGE</th><th class="n">TOTAL</th><th class="n">RESOLVED</th><th class="n">IN PROGRESS</th><th>PROGRESS</th></tr></thead><tbody>
+    ${stageAll
+      .map(
+        x =>
+          `<tr><td><b>${esc(titleCase(x.s))}</b></td><td class="n">${x.n}</td><td class="n">${x.done}</td><td class="n">${x.wip}</td><td><div class="bar sm"><i style="width:${pct(x.done, x.n)}%" class="bg-g"></i><i style="width:${pct(x.wip, x.n)}%" class="bg-a"></i></div> <b>${pct(x.done, x.n)}%</b></td></tr>`
+      )
+      .join('')}
+    <tr class="tot"><td><b>All stages</b></td><td class="n"><b>${sum.n}</b></td><td class="n"><b>${sum.done}</b></td><td class="n"><b>${sum.wip}</b></td><td><div class="bar sm"><i style="width:${pct(sum.done, sum.n)}%" class="bg-g"></i><i style="width:${pct(sum.wip, sum.n)}%" class="bg-a"></i></div> <b>${pct(sum.done, sum.n)}%</b></td></tr>
+    </tbody></table>
+    <h3><i>07</i> Progress by defect type</h3>
+    <p>Every defect identified on ${esc(stagesText)}, by defect type and quantity, and how much of it has been repaired, as at ${esc(today)}.</p>
+    <table class="grid"><thead><tr><th>DEFECT TYPE</th><th class="n">TOTAL IDENTIFIED</th><th class="n">IN PROGRESS</th><th class="n">COMPLETED</th><th class="n">REMAINING</th><th class="n">COMPLETED THIS PERIOD</th><th class="n">PROGRESS</th></tr></thead><tbody>
+    ${byType
+      .map(
+        r =>
+          `<tr><td><b>${esc(titleCase(r.t))}</b></td><td class="n"><b>${r.n}</b>${qty(r.q, r.unit)}</td><td class="n">${r.wip || '—'}${qty(r.qw, r.unit)}</td><td class="n">${r.done || '—'}${qty(r.qd, r.unit)}</td><td class="n">${r.rem}${qty(r.qr, r.unit)}</td><td class="n">${r.dt || '—'}${qty(r.qdt, r.unit)}</td><td class="n"><b>${r.p}%</b></td></tr>`
+      )
+      .join('')}
+    </tbody></table>
+    <p class="note">In progress = During photograph on file, no After yet. Completed = After photograph on file. Progress = share completed — of the quantity where the type is measured, otherwise of the number of defects.</p>
+    <p class="note">This report has been prepared by CPR Group Australia Pty Ltd using data from the CPR Inspection Gallery. All defect records, repair evidence and inspection data referenced herein are stored and accessible in the system.</p>
+  </section>`;
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Progress Report ${esc(o.reportNumber)} – ${esc(o.projectName)}</title><style>${CSS}</style></head>
+<body>${html}
+<footer class="foot"><b>CPR Group Australia Pty Ltd</b> · ACN 153 265 475 · 1800 FACADE (322 233) · info@facadeupgrades.com.au · www.cprfacadeupgrades.com.au</footer>
+<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),600));</script></body></html>`;
+}
+
+const CSS = `
+@page{size:A4;margin:14mm 12mm 16mm}
+*{box-sizing:border-box}body{margin:0;font:11px/1.45 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#111827;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{page-break-after:always;padding:2px 2px 8px}.page:last-of-type{page-break-after:auto}
+.run{display:flex;justify-content:space-between;font-size:8px;letter-spacing:.08em;color:#9ca3af;border-top:1px solid #c7d2fe;padding-top:6px;margin:4px 0 10px}
+h3{font-size:20px;margin:16px 0 8px;display:flex;gap:10px;align-items:baseline}h3 i{font-style:normal;color:#6b7fd7;font-weight:300}
+h4{font-size:11px;margin:14px 0 6px;color:#374151;letter-spacing:.02em}
+p{margin:6px 0 10px;color:#374151}.muted{color:#6b7280}.note{font-size:8.5px;color:#6b7280}
+.brand{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #111827;padding-bottom:8px}
+.brand img{height:42px}.brand-r{text-align:right;font-size:9px;color:#374151;display:flex;flex-direction:column}
+.cover-head{display:flex;gap:24px;margin:26px 0 8px}.cover-head h1{font-size:34px;line-height:1.05;color:#1e3a8a;margin:0;letter-spacing:.01em}
+.period{border-left:3px solid #3b5bdb;padding-left:14px}.period small,.meta small,.kv th{display:block;font-size:8px;letter-spacing:.1em;color:#6b7280;font-weight:600}
+.period div{font-size:14px;margin-top:4px}
+.proj{font-size:26px;margin:16px 0 2px}.addr{color:#374151}.scope{color:#1e40af;margin:4px 0 10px}
+.hero{position:relative;border-radius:8px;overflow:hidden;height:118mm}.hero img{width:100%;height:100%;object-fit:cover}
+.hero span{position:absolute;left:12px;bottom:10px;color:#fff;font-weight:700;font-size:10px;letter-spacing:.1em;text-shadow:0 1px 3px #000}
+.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:10px;border-top:1px solid #e5e7eb}.meta div{padding:8px 0;border-bottom:1px solid #e5e7eb;font-size:11px}
+.kv{width:100%;border-collapse:collapse}.kv th,.kv td{text-align:left;padding:9px 0;border-bottom:1px solid #e5e7eb}.kv th{width:35%}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}.kpis.four{grid-template-columns:repeat(4,1fr)}
+.k{background:#f3f4f6;border-top:3px solid #9ca3af;padding:8px 10px}.k small{display:block;font-size:8px;letter-spacing:.1em;color:#6b7280}
+.k b{display:block;font-size:24px;margin:2px 0}.k span{font-size:8.5px;color:#6b7280}.k.blue{border-color:#1e3a8a;background:#eef2ff}.k.blue b{color:#1e3a8a}
+.k.amber{border-color:#d97706}.k.green{border-color:#15803d}.g{color:#15803d}.k.grey{border-color:#d1d5db}
+.bar-box{border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px}.bar-top{display:flex;align-items:center;gap:8px}.big{font-size:22px}
+.chip{background:#dcfce7;color:#15803d;font-weight:700;font-size:9px;padding:2px 8px;border-radius:10px}
+.bar{display:flex;height:10px;background:#e5e7eb;border-radius:5px;overflow:hidden;margin:8px 0}.bar.sm{display:inline-flex;width:150px;height:8px;vertical-align:middle;margin:0 6px 0 0}
+.bg-g{background:#15803d}.bg-a{background:#f59e0b}
+.legend{display:flex;gap:14px;font-size:9px;color:#374151;align-items:center}.legend .r{margin-left:auto}.legend.small{margin:4px 0 8px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}.dot.g{background:#15803d}.dot.a{background:#f59e0b}.dot.n{background:#9ca3af}
+table.grid{width:100%;border-collapse:collapse;margin:6px 0}.grid th{font-size:8px;letter-spacing:.08em;color:#6b7280;text-align:left;border-bottom:1.5px solid #111827;padding:6px 5px}
+.grid td{padding:6px 5px;border-bottom:1px solid #e5e7eb;vertical-align:middle}.n{text-align:right}.c{text-align:center}
+.grid tr.band td{background:#1e3a8a;color:#fff;font-weight:700;font-size:9px;letter-spacing:.08em}.grid tr.tot td{border-top:1.5px solid #111827}
+.pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:8.5px;font-weight:700;white-space:nowrap}.pill.ok{background:#dcfce7;color:#15803d}.pill.wip{background:#fef3c7;color:#b45309}.pill.todo{background:#f3f4f6;color:#6b7280}
+.tick{display:inline-flex;width:15px;height:15px;border-radius:50%;background:#15803d;color:#fff;font-size:9px;align-items:center;justify-content:center}.dash{color:#9ca3af}
+.mk{display:inline-flex;min-width:17px;height:17px;padding:0 4px;border-radius:9px;color:#fff;font-size:8.5px;font-weight:700;align-items:center;justify-content:center;margin:1px}
+.mk.ok{background:#15803d}.mk.wip{background:#f59e0b}.mk.todo{background:#6b7280}
+.stage-head{background:linear-gradient(90deg,#1e3a8a,#1e40af);color:#fff;border-radius:8px;padding:12px 16px;margin:18px 0 10px;page-break-inside:avoid}
+.stage-head small{font-size:8px;letter-spacing:.12em;opacity:.8}.stage-head h3{color:#fff;margin:2px 0;font-size:18px}.stage-head span{font-size:10px;opacity:.9}
+.fcrs{text-align:center;margin:6px 0;page-break-inside:avoid}.fcrs img{max-width:100%;max-height:115mm;border-radius:6px}.fcrs small{display:block;color:#6b7280;font-size:8px;margin-top:3px}
+table.matrix{border-collapse:collapse;margin:8px auto;page-break-inside:avoid}.matrix th,.matrix td{border:1px solid #d1d5db;padding:3px 5px;text-align:center;font-size:8.5px;min-width:30px}.matrix th{background:#f3f4f6;color:#374151}
+table.evidence{width:100%;border-collapse:collapse}.evidence th{background:#111827;color:#fff;font-size:8px;letter-spacing:.08em;text-align:left;padding:6px}
+.evidence td{vertical-align:top;padding:5px;border-bottom:1px solid #e5e7eb;width:27%}.evidence td.who{width:19%;background:#f9fafb;border-left:3px solid #1e3a8a;font-size:9.5px}
+.evidence tr{page-break-inside:avoid}figure{margin:0 0 5px}figure img{width:100%;height:30mm;object-fit:cover;border-radius:5px;display:block}
+figcaption{font-size:7.5px;color:#6b7280;margin-top:1px}.new{display:inline-block;background:#3b5bdb;color:#fff;font-size:6.5px;padding:1px 6px;border-radius:7px;margin-top:2px;letter-spacing:.06em}
+.empty{height:30mm;border-radius:5px;background:#f3f4f6;color:#9ca3af;font-size:7.5px;display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.06em}
+.foot{position:fixed;bottom:0;left:0;right:0;font-size:7.5px;color:#1e3a8a;border-top:1px solid #c7d2fe;padding-top:3px;background:#fff}
+@media screen{body{background:#e5e7eb}.page{background:#fff;width:210mm;margin:12px auto;padding:14mm 12mm 18mm;box-shadow:0 2px 10px rgba(0,0,0,.15)}.foot{position:static;width:210mm;margin:0 auto 20px;padding:6px 12mm}}
+`;
