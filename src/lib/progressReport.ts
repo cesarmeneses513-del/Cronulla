@@ -11,16 +11,16 @@ export interface ReportPeriod {
 }
 
 // Photo stamps are "dd/mm/yyyy" (local time on the phone).
-const parseDay = (s?: string): Date | null => {
+export const parseDay = (s?: string): Date | null => {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((s || '').trim());
   return m ? new Date(+m[3], +m[2] - 1, +m[1], 12) : null;
 };
-const inPeriod = (s: string | undefined, p: ReportPeriod) => {
+export const inPeriod = (s: string | undefined, p: ReportPeriod) => {
   const d = parseDay(s);
   return !!d && d >= p.from && d <= p.to;
 };
 
-const photosOf = (item: DefectItem, phase: PhotoPhase) =>
+export const photosOf = (item: DefectItem, phase: PhotoPhase) =>
   (item.photos || []).filter((p): p is DefectPhoto => typeof p === 'object' && p.phase === phase);
 
 // Worked in the period: a photo taken in it, or the defect taken to During / completed in it.
@@ -36,7 +36,7 @@ export const levelRank = (l: string) => {
   const n = parseFloat(v.replace(/^L/, ''));
   return isNaN(n) ? 50000 : n;
 };
-const dropRank = (d: string) => {
+export const dropRank = (d: string) => {
   const n = parseFloat(d);
   return isNaN(n) ? 1e9 : n;
 };
@@ -66,27 +66,27 @@ export interface ReportOptions {
 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const fmtDate = (d: Date) => d.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
-const fmtShort = (s?: string) => {
+export const fmtDate = (d: Date) => d.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+export const fmtShort = (s?: string) => {
   const d = parseDay(s);
   return d ? d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 };
-const abs = (url: string) => (url.startsWith('/') ? window.location.origin + url : url);
+export const abs = (url: string) => (url.startsWith('/') ? window.location.origin + url : url);
 // JPEG previews: Chrome keeps them compressed inside the PDF (WebP ones would be stored raw).
-const img = (url: string, w: number) => {
+export const img = (url: string, w: number) => {
   const t = thumbUrl(url, w);
   return abs(t.startsWith('/api/thumb') ? `${t}&f=jpg` : t);
 };
-const num = (v?: string) => {
+export const num = (v?: string) => {
   const n = parseFloat(String(v ?? '').replace(',', '.'));
   return isNaN(n) ? 0 : n;
 };
-const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const stageShort = (s: string) => s.replace(/^STAGE\s*/i, 'St');
-const loc = (d: DefectItem) => `${stageShort(d.orientation)} / D${d.drop} / L${d.level}`;
-const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+export const loc = (d: DefectItem) => `${stageShort(d.orientation)} / D${d.drop} / L${d.level}`;
+export const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 
-const statusOf = (d: DefectItem) =>
+export const statusOf = (d: DefectItem) =>
   d.status === 'COMPLETED' ? 'Completed' : d.status === 'IN PROGRESS' ? 'In progress' : 'Not started';
 const pill = (d: DefectItem) => {
   const s = statusOf(d);
@@ -96,7 +96,7 @@ const pill = (d: DefectItem) => {
 const tick = (on: boolean) => (on ? '<span class="tick">✓</span>' : '<span class="dash">—</span>');
 
 // Quantity of a defect in its type's unit (m², Lm, units), for the progress-by-type table.
-const measureOf = (d: DefectItem, types: DefectType[]) => {
+export const measureOf = (d: DefectItem, types: DefectType[]) => {
   const m = measuresFor(d.defect, types)[0];
   if (m === 'area') return { unit: 'm²', value: num(d.baseM) * num(d.heightM) };
   if (m === 'linear') return { unit: 'Lm', value: num(d.linearMeters) };

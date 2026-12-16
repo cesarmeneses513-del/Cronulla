@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, FileText, ChevronDown, ChevronRight, Printer, Plus, Download, EyeOff, Eye, ArrowLeft, Loader2, Trash2 } from 'lucide-react';
+import { X, FileText, ChevronDown, ChevronRight, Printer, Plus, Download, EyeOff, Eye, ArrowLeft, Loader2, Trash2, FileType2 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import { useDefectTypes } from '../lib/defectTypes';
@@ -146,6 +146,46 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
     }
   };
 
+  const options = (p: ReportPeriod, list: DefectItem[], number: string, c: string, prep: string, rev: string) => ({
+    projectName,
+    address,
+    coverUrl,
+    logoUrl: '/cpr-logo-full.png',
+    period: p,
+    reportNumber: number,
+    client: c,
+    preparedBy: prep,
+    reviewedBy: rev,
+    included: list,
+    all: items,
+    types,
+    stageImage: (s: string) => stageImageFor(s)?.full || null,
+  });
+
+  // The Word version: built here (pictures downloaded one by one), then saved as a .docx file.
+  const [wordProgress, setWordProgress] = useState<string | null>(null);
+  const downloadWord = async (p: ReportPeriod, list: DefectItem[], number: string, c: string, prep: string, rev: string) => {
+    if (wordProgress) return;
+    setWordProgress('0%');
+    try {
+      const { buildReportDocx } = await import('../lib/progressReportDocx');
+      const blob = await buildReportDocx(options(p, list, number, c, prep, rev), (done, total) =>
+        setWordProgress(`${Math.round((done / Math.max(total, 1)) * 100)}%`)
+      );
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Progress-Report-${number}-${projectName.replace(/[^\w-]+/g, '-')}.docx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (e) {
+      console.error(e);
+      window.alert(t('No se pudo crear el Word.'));
+    }
+    setWordProgress(null);
+  };
+
   const build = (p: ReportPeriod, list: DefectItem[], number: string, c: string, prep: string, rev: string) =>
     buildReportHtml({
       projectName,
@@ -163,8 +203,9 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
       stageImage: s => stageImageFor(s)?.full || null,
     });
 
-  const create = () => {
-    openHtml(build(period, included, reportNumber, client, prepared, reviewedBy));
+  const create = (kind: 'pdf' | 'word' = 'pdf') => {
+    if (kind === 'word') downloadWord(period, included, reportNumber, client, prepared, reviewedBy);
+    else openHtml(build(period, included, reportNumber, client, prepared, reviewedBy));
     remember();
     const n = parseInt(reportNumber, 10);
     if (!isNaN(n) && reports !== 'off') {
@@ -183,11 +224,13 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
   };
 
   // A report made before, with the same period and defects (as they are now).
-  const reopen = (r: SavedReport) => {
+  const reopen = (r: SavedReport, kind: 'pdf' | 'word' = 'pdf') => {
     const p = { from: startOfDay(fromIso(r.period_from)), to: endOfDay(fromIso(r.period_to)) };
     const ids = new Set(r.defect_ids || []);
     const list = (ids.size ? items.filter(d => ids.has(d.id)) : items.filter(d => workedIn(d, p))).sort(byLocation);
-    openHtml(build(p, list, String(r.number).padStart(3, '0'), r.client, r.prepared_by, r.reviewed_by));
+    const args = [p, list, String(r.number).padStart(3, '0'), r.client, r.prepared_by, r.reviewed_by] as const;
+    if (kind === 'word') downloadWord(...args);
+    else openHtml(build(...args));
   };
 
   const toggleHidden = (r: SavedReport) => setReportHidden(r.id, !r.hidden).then(reload);
@@ -264,6 +307,12 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
               </button>
             </div>
           </div>
+          {wordProgress && (
+            <div className="flex items-center gap-2 px-5 py-2 bg-blue-50 text-xs text-blue-800 border-b border-blue-100">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              {t('Preparando el Word… {p}', { p: wordProgress })}
+            </div>
+          )}
           {reports === null ? (
             <div className="flex justify-center py-10 text-slate-400">
               <Loader2 className="w-5 h-5 animate-spin" />
@@ -295,6 +344,14 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
                     >
                       <Download className="w-3.5 h-3.5" />
                       {t('Abrir')}
+                    </button>
+                    <button
+                      onClick={() => reopen(r, 'word')}
+                      disabled={!!wordProgress}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 border border-slate-200 hover:bg-blue-50 rounded-lg disabled:opacity-50"
+                    >
+                      <FileType2 className="w-3.5 h-3.5" />
+                      Word
                     </button>
                     <button
                       onClick={() => toggleHidden(r)}
@@ -434,7 +491,15 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
             {t('Cancelar')}
           </button>
           <button
-            onClick={create}
+            onClick={() => create('word')}
+            disabled={included.length === 0 || !!wordProgress}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-50 rounded-lg disabled:opacity-40"
+          >
+            {wordProgress ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileType2 className="w-3.5 h-3.5" />}
+            {wordProgress ? wordProgress : t('Crear Word')}
+          </button>
+          <button
+            onClick={() => create('pdf')}
             disabled={included.length === 0}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-40"
           >
