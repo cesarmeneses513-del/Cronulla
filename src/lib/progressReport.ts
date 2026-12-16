@@ -331,7 +331,7 @@ export function buildReportHtml(o: ReportOptions): string {
     <p class="note">This report has been prepared by CPR Group Australia Pty Ltd using data from the CPR Inspection Gallery. All defect records, repair evidence and inspection data referenced herein are stored and accessible in the system.</p>
   </section>`;
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Progress Report ${esc(o.reportNumber)} – ${esc(o.projectName)}</title><style>${CSS}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Progress Report ${esc(o.reportNumber)} – ${esc(o.projectName)}</title><style>${CSS}</style></head>
 <body><div id="src">${html}</div><div id="out"></div>
 <template id="tpl"><div class="sheet"><div class="ph"><img src="${esc(abs(o.logoUrl))}" alt="CPR"/><b>CPR Group Australia Pty Ltd</b><small>ACN 153 265 475 &nbsp;|&nbsp; ABN 72 153 265 475</small></div><div class="pbody"></div><div class="pf">
 <div><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>1800 FACADE (322 233)</div>
@@ -385,6 +385,9 @@ const PAGINATE = `
       }
     });
     src.remove();
+    // On a phone the A4 sheets are shrunk to the screen's width (only on screen, not when printed).
+    function fit(){var s=Math.min(1,(document.documentElement.clientWidth-16)/794);document.documentElement.style.setProperty('--fit',String(s));}
+    fit();window.addEventListener('resize',fit);
     if(window.parent===window)setTimeout(function(){window.print();},300);
   }
   var imgs=[].slice.call(src.querySelectorAll('img')),left=imgs.length,done=false;
@@ -448,5 +451,5 @@ table.evidence{width:100%;border-collapse:collapse}.evidence th{background:#1118
 .evidence tr{page-break-inside:avoid}figure{margin:0 0 5px}figure img{width:100%;height:30mm;object-fit:cover;border-radius:5px;display:block}
 figcaption{font-size:7.5px;color:#6b7280;margin-top:1px}.new{display:inline-block;background:#3b5bdb;color:#fff;font-size:6.5px;padding:1px 6px;border-radius:7px;margin-top:2px;letter-spacing:.06em}
 .empty{height:30mm;border-radius:5px;background:#f3f4f6;color:#9ca3af;font-size:7.5px;display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.06em}
-@media screen{body{background:#e5e7eb;padding:12px 0}.sheet{margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.15)}}
+@media screen{body{background:#e5e7eb;padding:12px 0}#out{zoom:var(--fit,1)}.sheet{margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.15)}}
 `;
