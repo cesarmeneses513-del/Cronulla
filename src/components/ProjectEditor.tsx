@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ImagePlus, Loader2, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { Project, fetchProjectStages, updateProject, updateSiteCover } from '../lib/projects';
+import { DEFAULT_PROJECT, Project, deleteProject, fetchProjectStats, fetchProjectStages, updateProject, updateSiteCover } from '../lib/projects';
 import { GridStage, expandList, normalStage } from '../lib/projectGrid';
 import { uploadPhoto } from '../lib/supabase';
 import { thumbUrl, fallbackTo } from '../lib/thumb';
@@ -24,6 +24,23 @@ export const ProjectEditor: React.FC<{ project: Project; onClose: () => void; on
   const [stages, setStages] = useState<string[] | null>(null);
   const [newStage, setNewStage] = useState('');
   const [editable, setEditable] = useState(!!project.editable);
+  // Defects in the project: only an empty project can be deleted.
+  const [defectCount, setDefectCount] = useState<number | null>(null);
+  useEffect(() => {
+    fetchProjectStats([project.id]).then(r => setDefectCount(r[project.id]?.total ?? null));
+  }, [project.id]);
+  const remove = () => {
+    const typed = window.prompt(t('Para borrar el proyecto escribe su nombre: {name}', { name: project.name }));
+    if (typed === null) return;
+    if (typed.trim().toLowerCase() !== project.name.trim().toLowerCase()) {
+      window.alert(t('El nombre no coincide: no se borró nada.'));
+      return;
+    }
+    run('delete', async () => {
+      await deleteProject(project.id);
+      onClose();
+    });
+  };
   const [grid, setGrid] = useState<GridStage[]>(Array.isArray(project.grid) ? project.grid : []);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -253,7 +270,25 @@ export const ProjectEditor: React.FC<{ project: Project; onClose: () => void; on
           </div>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          {project.id !== DEFAULT_PROJECT ? (
+            defectCount === 0 ? (
+              <button
+                onClick={remove}
+                disabled={busy === 'delete'}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 border border-rose-200 hover:bg-rose-50 rounded-lg disabled:opacity-50"
+              >
+                {busy === 'delete' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                {t('Borrar proyecto')}
+              </button>
+            ) : (
+              <p className="text-[11px] text-slate-400">
+                {defectCount === null ? '' : t('Tiene {n} defectos: solo se pueden borrar proyectos vacíos.', { n: defectCount })}
+              </p>
+            )
+          ) : (
+            <span />
+          )}
           <button onClick={onClose} className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg">
             {t('Listo')}
           </button>

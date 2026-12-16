@@ -54,6 +54,23 @@ export async function createProject(name: string, address: string): Promise<Proj
   return data as Project;
 }
 
+// Administrators: deletes a project, only when it has no defects (a project with work is never
+// lost by mistake; the database refuses it too, defects point to their project). Its access
+// rows go with it; its progress reports are removed here.
+export async function deleteProject(id: string): Promise<void> {
+  if (!supabase) return;
+  if (id === 'cronulla') throw new Error('Cronulla cannot be deleted');
+  const { count, error: e1 } = await supabase.from('defects').select('id', { count: 'exact', head: true }).eq('project_id', id);
+  if (e1) throw e1;
+  if (count) throw new Error(`This project has ${count} defects`);
+  await supabase.from('progress_reports').delete().eq('project_id', id);
+  const { error } = await supabase.from('projects').delete().eq('id', id);
+  if (error) throw error;
+  try {
+    if (localStorage.getItem('cronulla_project') === id) localStorage.removeItem('cronulla_project');
+  } catch {}
+}
+
 // The site photo is kept on every building of the site (whichever shows first on the card).
 export async function updateSiteCover(site: string, url: string): Promise<void> {
   if (!supabase) return;
