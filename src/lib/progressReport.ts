@@ -138,7 +138,7 @@ export function buildReportHtml(o: ReportOptions): string {
     <h2 class="proj">${esc(o.projectName)}</h2>
     <div class="addr">${esc(o.address)}</div>
     <div class="scope">Façade Remediation · ${esc(stagesText || '—')}</div>
-    ${o.coverUrl ? `<div class="hero"><img src="${esc(img(o.coverUrl, 1400))}"/><span>PROGRESS REPORT · ${esc(today.toUpperCase())}</span></div>` : ''}
+    ${o.coverUrl ? `<div class="hero"><img src="${esc(img(o.coverUrl, 1200))}"/><span>PROGRESS REPORT · ${esc(today.toUpperCase())}</span></div>` : ''}
     <div class="meta">
       <div><small>REPORTING PERIOD</small>${esc(periodText)}</div>
       <div><small>REPORT NUMBER</small>${esc(o.reportNumber || '—')}</div>
@@ -250,7 +250,7 @@ export function buildReportHtml(o: ReportOptions): string {
             return pick
               .map(
                 p =>
-                  `<figure><img src="${esc(img(p.url, 480))}"/>${inPeriod(p.date, period) ? '<b class="new">NEW THIS PERIOD</b>' : ''}<figcaption>${esc([fmtShort(p.date), p.by].filter(Boolean).join(' · '))}</figcaption></figure>`
+                  `<figure><img src="${esc(img(p.url, 320))}"/>${inPeriod(p.date, period) ? '<b class="new">NEW THIS PERIOD</b>' : ''}<figcaption>${esc([fmtShort(p.date), p.by].filter(Boolean).join(' · '))}</figcaption></figure>`
               )
               .join('');
           };

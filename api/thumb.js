@@ -31,7 +31,7 @@ export async function GET(request) {
       .rotate() // respect the phone's EXIF orientation
       .resize({ width, withoutEnlargement: true });
     const output = await (jpeg
-      ? resized.jpeg({ quality: 72, mozjpeg: true })
+      ? resized.jpeg({ quality: width >= 1600 ? 75 : 62, mozjpeg: true })
       : resized.webp({ quality: width >= 1600 ? 82 : 70 })
     ).toBuffer();
     return new Response(output, {
