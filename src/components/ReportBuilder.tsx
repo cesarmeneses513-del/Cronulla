@@ -75,7 +75,8 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
   useEffect(() => {
     if (reports === 'off') setView('new');
     if (Array.isArray(reports)) {
-      const max = Math.max(stored.last || 0, ...reports.map(r => r.number));
+      // The saved list decides the next number (the device's own counter only when it can't be read).
+      const max = Math.max(0, ...reports.map(r => r.number));
       setReportNumber(String(max + 1).padStart(3, '0'));
     }
   }, [reports, stored.last]);
