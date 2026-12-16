@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import type { GridStage } from './projectGrid';
 
 // Buildings in the app (supabase/projects.sql). Cronulla is edited by the team; the others are
 // for viewing.
@@ -15,6 +16,8 @@ export interface Project {
   site_cover_url?: string;
   // Facade reference drawing (FCRS) of each stage, uploaded from the web (supabase/projects-media.sql).
   stage_images?: Record<string, string>;
+  // Stages, drops and levels defects can be on (supabase/projects-grid.sql); empty = free.
+  grid?: GridStage[];
 }
 
 // ─────────────── Administrators: editing a project ───────────────
@@ -23,6 +26,32 @@ export async function updateProject(id: string, changes: Partial<Omit<Project, '
   if (!supabase) return;
   const { error } = await supabase.from('projects').update(changes).eq('id', id);
   if (error) throw error;
+}
+
+// A new project from scratch: editable, so the people given it add defects and photos. Its id is
+// made from the name ("Kent St" → "kent-st", "kent-st-2" if taken).
+export async function createProject(name: string, address: string): Promise<Project> {
+  if (!supabase) throw new Error('No database');
+  const { data: existing, error: e1 } = await supabase.from('projects').select('id, position');
+  if (e1) throw e1;
+  const rows = (existing || []) as { id: string; position: number }[];
+  const base =
+    name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'project';
+  let id = base;
+  for (let n = 2; rows.some(r => r.id === id); n++) id = `${base}-${n}`;
+  const position = Math.max(0, ...rows.map(r => r.position || 0)) + 1;
+  const { data, error } = await supabase
+    .from('projects')
+    .insert({ id, name: name.trim(), address: address.trim(), editable: true, position })
+    .select()
+    .single();
+  if (error) throw error;
+  return data as Project;
 }
 
 // The site photo is kept on every building of the site (whichever shows first on the card).

@@ -5,6 +5,7 @@ import { uploadPhoto } from '../lib/supabase';
 import { useI18n, PHASE_LABEL, STATUS_LABEL, URGENCY_LABEL } from '../i18n';
 import { useCan } from '../lib/permissions';
 import { STAGES, measuresFor, useDefectTypes } from '../lib/defectTypes';
+import { dropsFor, gridStages, levelsFor } from '../lib/projectGrid';
 import { ManageTypesModal } from './ManageTypesModal';
 import { thumbUrl, fallbackTo } from '../lib/thumb';
 import { stageImageFor } from '../data/stageImages';
@@ -47,6 +48,10 @@ export const EditDefectModal: React.FC<EditDefectModalProps> = ({
   // Everything must be filled in before saving, including the measurements the defect type needs.
   const [missing, setMissing] = useState<string[]>([]);
   const measures = measuresFor(formData.defect, types);
+  // The project's grid when it has one (new projects); otherwise Stage 1–8 and free drop/level.
+  const stageOptions = gridStages().length ? gridStages() : STAGES;
+  const dropOptions = dropsFor(formData.orientation);
+  const levelOptions = levelsFor(formData.orientation);
   const filled = (v?: string) => !!String(v ?? '').trim();
   const measureOk = {
     area: filled(formData.baseM) && filled(formData.heightM),
@@ -228,7 +233,7 @@ export const EditDefectModal: React.FC<EditDefectModalProps> = ({
                 className={`${fieldCls} ${bad(filled(formData.orientation))}`}
               >
                 <option value="">{t('Elegir…')}</option>
-                {(STAGES.includes(formData.orientation) || !formData.orientation ? STAGES : [formData.orientation, ...STAGES]).map(s => (
+                {(stageOptions.includes(formData.orientation) || !formData.orientation ? stageOptions : [formData.orientation, ...stageOptions]).map(s => (
                   <option key={s} value={s}>
                     {s}
                   </option>
@@ -295,24 +300,54 @@ export const EditDefectModal: React.FC<EditDefectModalProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>{t('Línea (Drop)')}</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={formData.drop}
-                    onChange={e => setFormData({ ...formData, drop: e.target.value })}
-                    placeholder={t('Ej. 1')}
-                    className={`${fieldCls} text-center font-mono ${bad(filled(formData.drop))}`}
-                  />
+                  {dropOptions.length ? (
+                    <select
+                      value={formData.drop}
+                      onChange={e => setFormData({ ...formData, drop: e.target.value })}
+                      className={`${fieldCls} text-center font-mono ${bad(filled(formData.drop))}`}
+                    >
+                      <option value="">{t('Elegir…')}</option>
+                      {(dropOptions.includes(formData.drop) || !formData.drop ? dropOptions : [formData.drop, ...dropOptions]).map(d => (
+                        <option key={d} value={d}>
+                          D{d}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={formData.drop}
+                      onChange={e => setFormData({ ...formData, drop: e.target.value })}
+                      placeholder={t('Ej. 1')}
+                      className={`${fieldCls} text-center font-mono ${bad(filled(formData.drop))}`}
+                    />
+                  )}
                 </div>
                 <div>
                   <label className={labelCls}>{t('Nivel / Piso')}</label>
-                  <input
-                    type="text"
-                    value={formData.level}
-                    onChange={e => setFormData({ ...formData, level: e.target.value.toUpperCase() })}
-                    placeholder="G, 1… R"
-                    className={`${fieldCls} text-center font-mono ${bad(filled(formData.level))}`}
-                  />
+                  {levelOptions.length ? (
+                    <select
+                      value={formData.level}
+                      onChange={e => setFormData({ ...formData, level: e.target.value })}
+                      className={`${fieldCls} text-center font-mono ${bad(filled(formData.level))}`}
+                    >
+                      <option value="">{t('Elegir…')}</option>
+                      {(levelOptions.includes(formData.level) || !formData.level ? levelOptions : [formData.level, ...levelOptions]).map(l => (
+                        <option key={l} value={l}>
+                          {/^\d/.test(l) ? `L${l}` : l}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={formData.level}
+                      onChange={e => setFormData({ ...formData, level: e.target.value.toUpperCase() })}
+                      placeholder="G, 1… R"
+                      className={`${fieldCls} text-center font-mono ${bad(filled(formData.level))}`}
+                    />
+                  )}
                 </div>
               </div>
             </div>

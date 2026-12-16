@@ -19,6 +19,7 @@ import { usePullToRefresh, PULL_TRIGGER } from './lib/usePullToRefresh';
 import { WhatsNew } from './components/WhatsNew';
 import { ReportBuilder } from './components/ReportBuilder';
 import { setUploadedStageImages } from './data/stageImages';
+import { setProjectGrid } from './lib/projectGrid';
 import { ProjectsScreen } from './components/ProjectsScreen';
 import { Project, fetchProjects, CURRENT_PROJECT, CHOSEN_PROJECT, DEFAULT_PROJECT, PICKING_PROJECT, openProject } from './lib/projects';
 import {
@@ -274,6 +275,7 @@ export default function App() {
   const project = projects ? projects.find(p => p.id === CURRENT_PROJECT) : undefined;
   // Its facade drawings uploaded from the web (Projects → edit).
   setUploadedStageImages(project?.stage_images);
+  setProjectGrid(project?.grid);
   // A client with a single project goes straight into it.
   useEffect(() => {
     if (projects && projects.length === 1 && projects[0].id !== CURRENT_PROJECT) openProject(projects[0].id);
@@ -1299,7 +1301,7 @@ export default function App() {
       id: `defect-new-${Date.now()}`,
       // Next free number; the administrator's "Sort and renumber" puts it in place later.
       rowNo: `${items.reduce((max, i) => Math.max(max, parseInt(i.rowNo, 10) || 0), 0) + 1}`,
-      projectName: 'CRONULLA JOB',
+      projectName: project && project.id !== DEFAULT_PROJECT ? `${project.name.toUpperCase()} JOB` : 'CRONULLA JOB',
       // Blank: the form asks for them, so nothing is saved by mistake with made-up values.
       orientation: '',
       defect: '',
@@ -1324,7 +1326,7 @@ export default function App() {
     };
     setEditingItem(newItem);
     setIsEditModalOpen(true);
-  }, [items.length]);
+  }, [items, project]);
 
   // Handler: Open Photo Lightbox
   const handleOpenPhotoLightbox = useCallback((item: DefectItem, photoIndex: number) => {
