@@ -45,6 +45,8 @@ const DICT: Record<string, { en: string; fa: string }> = {
   'Revisado por': { en: 'Reviewed by', fa: 'بررسی شده توسط' },
   'El informe se abre en otra pestaña: usa Imprimir → Guardar como PDF.': { en: 'The report opens in a new tab: use Print → Save as PDF.', fa: 'گزارش در زبانه جدید باز می‌شود: چاپ ← ذخیره به PDF.' },
   'Crear informe': { en: 'Create report', fa: 'ساخت گزارش' },
+  '¿Borrar el informe #{n}? No se puede deshacer.': { en: 'Delete report #{n}? This can\'t be undone.', fa: 'گزارش #{n} حذف شود؟ قابل برگشت نیست.' },
+  'No se pudo borrar el informe.': { en: 'The report could not be deleted.', fa: 'گزارش حذف نشد.' },
   'Informes de avance': { en: 'Progress reports', fa: 'گزارش‌های پیشرفت' },
   'Nuevo informe': { en: 'New report', fa: 'گزارش جدید' },
   'Todavía no hay informes de este edificio.': { en: 'No reports for this building yet.', fa: 'هنوز گزارشی برای این ساختمان نیست.' },

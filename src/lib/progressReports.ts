@@ -41,3 +41,10 @@ export async function setReportHidden(id: number, hidden: boolean): Promise<bool
   const { error } = await supabase.from('progress_reports').update({ hidden }).eq('id', id);
   return !error;
 }
+
+// Administrators only (the others hide them).
+export async function deleteReport(id: number): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase.from('progress_reports').delete().eq('id', id);
+  return !error;
+}

@@ -1926,6 +1926,7 @@ export default function App() {
           address={project?.address || ''}
           coverUrl={project?.cover_url || ''}
           preparedBy={account?.name || getStoredUserName() || ''}
+          canDelete={effectiveRole === 'admin'}
           onClose={() => setIsReportOpen(false)}
         />
       )}

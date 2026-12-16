@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, FileText, ChevronDown, ChevronRight, Printer, Plus, Download, EyeOff, Eye, ArrowLeft, Loader2 } from 'lucide-react';
+import { X, FileText, ChevronDown, ChevronRight, Printer, Plus, Download, EyeOff, Eye, ArrowLeft, Loader2, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import { useDefectTypes } from '../lib/defectTypes';
 import { stageImageFor } from '../data/stageImages';
 import { ReportPeriod, buildReportHtml, byLocation, workedIn } from '../lib/progressReport';
-import { SavedReport, fetchReports, saveReport, setReportHidden } from '../lib/progressReports';
+import { SavedReport, deleteReport, fetchReports, saveReport, setReportHidden } from '../lib/progressReports';
 
 // Data → Progress report: the reports already made for the building (open again, hide), and a new
 // one: choose the period (and, if wanted, the defects), then it opens ready to save as PDF.
@@ -42,10 +42,12 @@ interface ReportBuilderProps {
   address: string;
   coverUrl: string;
   preparedBy: string;
+  // Administrators can delete reports.
+  canDelete?: boolean;
   onClose: () => void;
 }
 
-export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, projectName, address, coverUrl, preparedBy, onClose }) => {
+export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, projectName, address, coverUrl, preparedBy, canDelete, onClose }) => {
   const { t } = useI18n();
   const { types } = useDefectTypes();
   const stored = useMemo(() => readStored(projectId), [projectId]);
@@ -188,6 +190,10 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
   };
 
   const toggleHidden = (r: SavedReport) => setReportHidden(r.id, !r.hidden).then(reload);
+  const remove = (r: SavedReport) => {
+    if (!window.confirm(t('¿Borrar el informe #{n}? No se puede deshacer.', { n: String(r.number).padStart(3, '0') }))) return;
+    deleteReport(r.id).then(ok => (ok ? reload() : window.alert(t('No se pudo borrar el informe.'))));
+  };
 
   if (preview) {
     return (
@@ -296,6 +302,15 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
                       {r.hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                       {r.hidden ? t('Mostrar') : t('Ocultar')}
                     </button>
+                    {canDelete && (
+                      <button
+                        onClick={() => remove(r)}
+                        title={t('Eliminar')}
+                        className="inline-flex items-center px-2 py-1.5 text-xs font-medium text-red-600 border border-slate-200 hover:bg-red-50 hover:border-red-200 rounded-lg"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
