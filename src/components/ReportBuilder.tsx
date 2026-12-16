@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, FileText, ChevronDown, ChevronRight, Printer, Plus, Download, EyeOff, Eye, ArrowLeft, Loader2, Trash2, FileType2 } from 'lucide-react';
+import { X, FileText, ChevronDown, ChevronRight, Printer, Plus, ArrowLeft, Loader2, FileType2 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import { useDefectTypes } from '../lib/defectTypes';
 import { stageImageFor } from '../data/stageImages';
-import { ReportPeriod, buildReportHtml, byLocation, workedIn } from '../lib/progressReport';
+import { ReportOptions, ReportPeriod, ReportSettings, buildReportHtml, byLocation, workedIn } from '../lib/progressReport';
 import { SavedReport, deleteReport, fetchReports, saveReport, setReportHidden } from '../lib/progressReports';
+import { ReportEditor, periodOf, shortRange } from './ReportEditor';
 
 // Data → Progress report: the reports already made for the building (open again, hide), and a new
 // one: choose the period (and, if wanted, the defects), then it opens ready to save as PDF.
@@ -66,6 +67,9 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
   // created yet: then only a new one can be made).
   const [reports, setReports] = useState<SavedReport[] | null | 'off'>(null);
   const [view, setView] = useState<'list' | 'new'>('list');
+  // The report open in the editor.
+  const [editing, setEditing] = useState<SavedReport | null>(null);
+  const [creating, setCreating] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const reload = () => fetchReports(projectId).then(r => setReports(r ?? 'off'));
   useEffect(() => {
@@ -82,10 +86,11 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
   }, [reports, stored.last]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // In the editor Escape doesn't close everything (it is saved anyway, but it's easy to press by mistake).
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !editing && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, editing]);
 
   const period: ReportPeriod = useMemo(() => {
     if (range === 'week') {
@@ -146,7 +151,7 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
     }
   };
 
-  const options = (p: ReportPeriod, list: DefectItem[], number: string, c: string, prep: string, rev: string) => ({
+  const options = (p: ReportPeriod, list: DefectItem[], number: string, c: string, prep: string, rev: string, settings?: Partial<ReportSettings>): ReportOptions => ({
     projectName,
     address,
     coverUrl,
@@ -160,18 +165,17 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
     all: items,
     types,
     stageImage: (s: string) => stageImageFor(s)?.full || null,
+    settings,
   });
 
   // The Word version: built here (pictures downloaded one by one), then saved as a .docx file.
   const [wordProgress, setWordProgress] = useState<string | null>(null);
-  const downloadWord = async (p: ReportPeriod, list: DefectItem[], number: string, c: string, prep: string, rev: string) => {
+  const downloadWord = async (o: ReportOptions, number: string) => {
     if (wordProgress) return;
     setWordProgress('0%');
     try {
       const { buildReportDocx } = await import('../lib/progressReportDocx');
-      const blob = await buildReportDocx(options(p, list, number, c, prep, rev), (done, total) =>
-        setWordProgress(`${Math.round((done / Math.max(total, 1)) * 100)}%`)
-      );
+      const blob = await buildReportDocx(o, (done, total) => setWordProgress(`${Math.round((done / Math.max(total, 1)) * 100)}%`));
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `Progress-Report-${number}-${projectName.replace(/[^\w-]+/g, '-')}.docx`;
@@ -186,57 +190,58 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
     setWordProgress(null);
   };
 
-  const build = (p: ReportPeriod, list: DefectItem[], number: string, c: string, prep: string, rev: string) =>
-    buildReportHtml({
-      projectName,
-      address,
-      coverUrl,
-      logoUrl: '/cpr-logo-full.png',
-      period: p,
-      reportNumber: number,
-      client: c,
-      preparedBy: prep,
-      reviewedBy: rev,
-      included: list,
-      all: items,
-      types,
-      stageImage: s => stageImageFor(s)?.full || null,
-    });
-
-  const create = (kind: 'pdf' | 'word' = 'pdf') => {
-    if (kind === 'word') downloadWord(period, included, reportNumber, client, prepared, reviewedBy);
-    else openHtml(build(period, included, reportNumber, client, prepared, reviewedBy));
+  const create = async (kind: 'pdf' | 'word' | 'edit' = 'edit') => {
     remember();
     const n = parseInt(reportNumber, 10);
-    if (!isNaN(n) && reports !== 'off') {
-      saveReport({
-        project_id: projectId,
-        number: n,
-        period_from: iso(period.from),
-        period_to: iso(period.to),
-        defect_ids: included.map(d => d.id),
-        client,
-        prepared_by: prepared,
-        reviewed_by: reviewedBy,
-      }).then(reload);
+    const o = options(period, included, reportNumber, client, prepared, reviewedBy);
+    // Without the saved list (table missing) it can only be made straight away.
+    if (reports === 'off' || isNaN(n)) {
+      if (kind === 'word') downloadWord(o, reportNumber);
+      else openHtml(buildReportHtml(o));
+      return;
     }
+    setCreating(true);
+    const saved = await saveReport({
+      project_id: projectId,
+      number: n,
+      period_from: iso(period.from),
+      period_to: iso(period.to),
+      defect_ids: included.map(d => d.id),
+      client,
+      prepared_by: prepared,
+      reviewed_by: reviewedBy,
+    });
+    setCreating(false);
+    if (!saved) {
+      window.alert(t('No se pudo guardar el informe.'));
+      return;
+    }
+    reload();
     setView('list');
+    setEditing(saved);
   };
 
-  // A report made before, with the same period and defects (as they are now).
-  const reopen = (r: SavedReport, kind: 'pdf' | 'word' = 'pdf') => {
-    const p = { from: startOfDay(fromIso(r.period_from)), to: endOfDay(fromIso(r.period_to)) };
+  // A report's defects as saved (older reports without a list: those worked in its period).
+  const listOf = (r: SavedReport) => {
+    const p = periodOf(r.period_from, r.period_to);
     const ids = new Set(r.defect_ids || []);
-    const list = (ids.size ? items.filter(d => ids.has(d.id)) : items.filter(d => workedIn(d, p))).sort(byLocation);
-    const args = [p, list, String(r.number).padStart(3, '0'), r.client, r.prepared_by, r.reviewed_by] as const;
-    if (kind === 'word') downloadWord(...args);
-    else openHtml(build(...args));
+    return (ids.size ? items.filter(d => ids.has(d.id)) : items.filter(d => workedIn(d, p))).sort(byLocation);
   };
+  const openEditor = (r: SavedReport) => setEditing(r.defect_ids?.length ? r : { ...r, defect_ids: listOf(r).map(d => d.id) });
 
-  const toggleHidden = (r: SavedReport) => setReportHidden(r.id, !r.hidden).then(reload);
+  const toggleHidden = (r: SavedReport) =>
+    setReportHidden(r.id, !r.hidden).then(ok => {
+      if (!ok) return window.alert(t('No se pudo guardar el informe.'));
+      setEditing(null);
+      reload();
+    });
   const remove = (r: SavedReport) => {
     if (!window.confirm(t('¿Borrar el informe #{n}? No se puede deshacer.', { n: String(r.number).padStart(3, '0') }))) return;
-    deleteReport(r.id).then(ok => (ok ? reload() : window.alert(t('No se pudo borrar el informe.'))));
+    deleteReport(r.id).then(ok => {
+      if (!ok) return window.alert(t('No se pudo borrar el informe.'));
+      setEditing(null);
+      reload();
+    });
   };
 
   if (preview) {
@@ -261,6 +266,29 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
     );
   }
 
+  if (editing) {
+    return (
+      <ReportEditor
+        key={editing.id}
+        report={editing}
+        items={items}
+        build={(p, list, r, settings) => options(p, list, String(r.number).padStart(3, '0'), r.client, r.prepared_by, r.reviewed_by, settings)}
+        canDelete={canDelete}
+        wordProgress={wordProgress}
+        onPdf={openHtml}
+        onWord={downloadWord}
+        onHide={toggleHidden}
+        onDelete={remove}
+        onBack={r => {
+          // Shown as edited straight away (the save may still be on its way).
+          setReports(list => (Array.isArray(list) ? list.map(x => (x.id === r.id ? { ...r, updated_at: new Date().toISOString() } : x)) : list));
+          setEditing(null);
+          setTimeout(reload, 1500);
+        }}
+      />
+    );
+  }
+
   const tab = (value: Range, label: string) => (
     <button
       key={value}
@@ -273,13 +301,6 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
     </button>
   );
   const field = 'w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300';
-  const shortRange = (a: string, b: string) => {
-    const f = fromIso(a), g = fromIso(b);
-    const m = (d: Date) => d.toLocaleDateString('en-AU', { month: 'short' });
-    return f.getMonth() === g.getMonth() && f.getFullYear() === g.getFullYear()
-      ? `${f.getDate()} – ${g.getDate()} ${m(g)}`
-      : `${f.getDate()} ${m(f)} – ${g.getDate()} ${m(g)}`;
-  };
   const when = (s: string) =>
     new Date(s).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -321,14 +342,19 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
             <p className="px-5 py-10 text-center text-sm text-slate-500">{t('Todavía no hay informes de este edificio.')}</p>
           ) : (
             <div className="divide-y divide-slate-100">
-              <div className="hidden sm:grid grid-cols-[4rem_1fr_9rem_auto] gap-3 px-5 py-2 text-[11px] font-semibold text-slate-500">
+              <div className="hidden sm:grid grid-cols-[4rem_1fr_5.5rem_9rem_1rem] gap-3 px-5 py-2 text-[11px] font-semibold text-slate-500">
                 <span>{t('Número')}</span>
                 <span>{t('Periodo')}</span>
-                <span>{t('Creado')}</span>
+                <span>{t('Estado')}</span>
+                <span>{t('Actualizado')}</span>
                 <span />
               </div>
               {list.map(r => (
-                <div key={r.id} className={`grid grid-cols-[4rem_1fr_auto] sm:grid-cols-[4rem_1fr_9rem_auto] gap-3 items-center px-5 py-3 ${r.hidden ? 'opacity-50' : ''}`}>
+                <button
+                  key={r.id}
+                  onClick={() => openEditor(r)}
+                  className={`w-full text-left grid grid-cols-[4rem_1fr_auto_1rem] sm:grid-cols-[4rem_1fr_5.5rem_9rem_1rem] gap-3 items-center px-5 py-3 hover:bg-slate-50 ${r.hidden ? 'opacity-50' : ''}`}
+                >
                   <b className="text-sm text-slate-900">#{String(r.number).padStart(3, '0')}</b>
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-900">{shortRange(r.period_from, r.period_to)}</p>
@@ -336,41 +362,16 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
                       {r.prepared_by || '—'} · {t('{n} defectos', { n: (r.defect_ids || []).length })}
                     </p>
                   </div>
+                  <span>
+                    <span
+                      className={`px-1.5 py-0.5 text-[11px] font-semibold rounded ${r.status === 'final' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}
+                    >
+                      {r.status === 'final' ? t('Final') : t('Borrador')}
+                    </span>
+                  </span>
                   <span className="hidden sm:block text-xs text-slate-500">{when(r.updated_at || r.created_at)}</span>
-                  <div className="flex gap-1.5">
-                    <button
-                      onClick={() => reopen(r)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      {t('Abrir')}
-                    </button>
-                    <button
-                      onClick={() => reopen(r, 'word')}
-                      disabled={!!wordProgress}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 border border-slate-200 hover:bg-blue-50 rounded-lg disabled:opacity-50"
-                    >
-                      <FileType2 className="w-3.5 h-3.5" />
-                      Word
-                    </button>
-                    <button
-                      onClick={() => toggleHidden(r)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg"
-                    >
-                      {r.hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                      {r.hidden ? t('Mostrar') : t('Ocultar')}
-                    </button>
-                    {canDelete && (
-                      <button
-                        onClick={() => remove(r)}
-                        title={t('Eliminar')}
-                        className="inline-flex items-center px-2 py-1.5 text-xs font-medium text-red-600 border border-slate-200 hover:bg-red-50 hover:border-red-200 rounded-lg"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </button>
               ))}
             </div>
           )}
@@ -482,7 +483,7 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
             </label>
           </div>
           <p className="text-[11px] text-slate-500">
-            {included.length === 0 ? t('No hay defectos trabajados en este periodo: elige otras fechas.') : t('El informe se abre en otra pestaña: usa Imprimir → Guardar como PDF.')}
+            {included.length === 0 ? t('No hay defectos trabajados en este periodo: elige otras fechas.') : reports === 'off' ? t('El informe se abre en otra pestaña: usa Imprimir → Guardar como PDF.') : t('Se abre en el editor: ahí eliges las secciones, ves cómo queda y lo descargas en PDF o Word.')}
           </p>
         </div>
 
@@ -490,20 +491,22 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
           <button onClick={() => (reports === 'off' ? onClose() : setView('list'))} className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg">
             {t('Cancelar')}
           </button>
+          {reports === 'off' && (
+            <button
+              onClick={() => create('word')}
+              disabled={included.length === 0 || !!wordProgress}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-50 rounded-lg disabled:opacity-40"
+            >
+              {wordProgress ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileType2 className="w-3.5 h-3.5" />}
+              {wordProgress ? wordProgress : t('Crear Word')}
+            </button>
+          )}
           <button
-            onClick={() => create('word')}
-            disabled={included.length === 0 || !!wordProgress}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-50 rounded-lg disabled:opacity-40"
-          >
-            {wordProgress ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileType2 className="w-3.5 h-3.5" />}
-            {wordProgress ? wordProgress : t('Crear Word')}
-          </button>
-          <button
-            onClick={() => create('pdf')}
-            disabled={included.length === 0}
+            onClick={() => create(reports === 'off' ? 'pdf' : 'edit')}
+            disabled={included.length === 0 || creating}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-40"
           >
-            <FileText className="w-3.5 h-3.5" />
+            {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
             {t('Crear informe')}
           </button>
         </div>

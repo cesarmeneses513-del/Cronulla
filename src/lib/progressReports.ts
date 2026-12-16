@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import type { ReportSettings } from './progressReport';
 
 // The progress reports made for a building (supabase/progress-reports.sql).
 export interface SavedReport {
@@ -12,6 +13,9 @@ export interface SavedReport {
   prepared_by: string;
   reviewed_by: string;
   hidden: boolean;
+  // supabase/progress-reports-editor.sql (missing until it is run).
+  settings?: Partial<ReportSettings>;
+  status?: 'draft' | 'final';
   created_at: string;
   updated_at: string;
 }
@@ -27,13 +31,31 @@ export async function fetchReports(projectId: string): Promise<SavedReport[] | n
   return error ? null : (data as SavedReport[]);
 }
 
-// Made again with the same number: that issue is updated.
-export async function saveReport(r: Omit<SavedReport, 'id' | 'hidden' | 'created_at' | 'updated_at'>): Promise<boolean> {
-  if (!supabase) return false;
+// Made again with the same number: that issue is updated. Returns the saved report (null on error).
+export async function saveReport(
+  r: Omit<SavedReport, 'id' | 'hidden' | 'created_at' | 'updated_at' | 'settings' | 'status'>
+): Promise<SavedReport | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('progress_reports')
+    .upsert({ ...r, hidden: false, updated_at: new Date().toISOString() }, { onConflict: 'project_id,number' })
+    .select()
+    .single();
+  return error ? null : (data as SavedReport);
+}
+
+// The editor's changes. 'missing' when the editor columns aren't there yet (SQL not run).
+export async function updateReport(
+  id: number,
+  patch: Partial<Omit<SavedReport, 'id' | 'project_id' | 'created_at'>>
+): Promise<'ok' | 'missing' | 'error'> {
+  if (!supabase) return 'error';
   const { error } = await supabase
     .from('progress_reports')
-    .upsert({ ...r, hidden: false, updated_at: new Date().toISOString() }, { onConflict: 'project_id,number' });
-  return !error;
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', id);
+  if (!error) return 'ok';
+  return /settings|status/.test(error.message || '') ? 'missing' : 'error';
 }
 
 export async function setReportHidden(id: number, hidden: boolean): Promise<boolean> {

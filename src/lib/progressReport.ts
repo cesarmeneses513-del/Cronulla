@@ -62,7 +62,38 @@ export interface ReportOptions {
   all: DefectItem[];
   types: DefectType[];
   stageImage: (stage: string) => string | null;
+  // What the report editor changed (all sections, normal text, quantities shown when missing).
+  settings?: Partial<ReportSettings>;
 }
+
+export type SectionKey = 'overview' | 'summary' | 'work' | 'stages' | 'matrix' | 'overall' | 'byType';
+export const SECTION_KEYS: SectionKey[] = ['overview', 'summary', 'work', 'stages', 'matrix', 'overall', 'byType'];
+export interface ReportSettings {
+  textSize: 0 | 1 | 2;
+  sections: Record<SectionKey, boolean>;
+  noQuantities: boolean;
+  programme: string;
+  nextPeriod: string;
+  risks: string;
+}
+export const defaultSettings = (): ReportSettings => ({
+  textSize: 0,
+  sections: { overview: true, summary: true, work: true, stages: true, matrix: true, overall: true, byType: true },
+  noQuantities: false,
+  programme: '',
+  nextPeriod: '',
+  risks: '',
+});
+export const fullSettings = (s?: Partial<ReportSettings>): ReportSettings => {
+  const d = defaultSettings();
+  return { ...d, ...(s || {}), sections: { ...d.sections, ...(s?.sections || {}) } };
+};
+// The free-text sections, in their order at the end of the report.
+export const EXTRA_SECTIONS = [
+  { key: 'programme', title: 'Programme', label: 'PROGRAMME' },
+  { key: 'nextPeriod', title: 'Next period — look-ahead', label: 'NEXT PERIOD — LOOK-AHEAD' },
+  { key: 'risks', title: 'Risks & issues', label: 'RISKS & ISSUES' },
+] as const;
 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -125,6 +156,11 @@ export function buildReportHtml(o: ReportOptions): string {
   ];
   const typesWorked = [...new Set(included.map(d => titleCase(d.defect)))];
   const fullyDocumented = included.filter(d => has(d, 'BEFORE') && has(d, 'IN PROGRESS') && has(d, 'COMPLETED')).length;
+  const st = fullSettings(o.settings);
+  const on = st.sections;
+  // Sections are numbered in the order they appear (a section left out doesn't leave a gap).
+  let secNo = 0;
+  const no = () => String(++secNo).padStart(2, '0');
 
   // Section labels were a running header; the CPR block at the top of every page replaces them.
   // Section label under the page header, as in the AIMMS reports.
@@ -150,16 +186,17 @@ export function buildReportHtml(o: ReportOptions): string {
   </section>`;
 
   // ── 01 overview + 02 summary
-  html += `<section class="page">${header('PROJECT OVERVIEW')}
-    <h3><i>01</i> Project overview</h3>
+  if (on.overview || on.summary) html += `<section class="page">`;
+  if (on.overview) html += `${header('PROJECT OVERVIEW')}
+    <h3><i>${no()}</i> Project overview</h3>
     <table class="kv">
       <tr><th>PROJECT</th><td>${esc(o.projectName)} – Façade Remediation</td></tr>
       <tr><th>LOCATION</th><td>${esc(o.address || '—')}</td></tr>
       <tr><th>ACTIVE STAGE</th><td>${esc(stagesText || '—')}</td></tr>
       <tr><th>REPORTING PERIOD</th><td>${esc(periodText)}</td></tr>
-    </table>
-    ${header('DEFECT & REPAIR REGISTER — SUMMARY')}
-    <h3><i>02</i> Defect &amp; repair register — summary</h3>
+    </table>`;
+  if (on.summary) html += `${header('DEFECT & REPAIR REGISTER — SUMMARY')}
+    <h3><i>${no()}</i> Defect &amp; repair register — summary</h3>
     <p>Data extracted from CPR Inspection Gallery as at ${esc(today)}. This summary covers ${esc(stagesText || 'the stages worked')}.</p>
     <div class="kpis">
       <div class="k blue"><small>TOTAL DEFECTS</small><b>${total}</b><span>Included in this issue</span></div>
@@ -172,8 +209,8 @@ export function buildReportHtml(o: ReportOptions): string {
       <div class="bar-top"><b class="g big">${pct(completed, total)}%</b> of the defects in this issue resolved <span class="chip">▲ ${completedThis} completed this period</span></div>
       <div class="bar"><i style="width:${pct(completed, total)}%" class="bg-g"></i><i style="width:${pct(inProgress, total)}%" class="bg-a"></i></div>
       <div class="legend"><span><em class="dot g"></em>Completed ${completed}</span><span><em class="dot a"></em>In progress ${inProgress}</span><span><em class="dot n"></em>Pending ${pending}</span><span class="r">This period: <b>${total}</b> worked · <b>${completedThis}</b> completed</span></div>
-    </div>
-  </section>`;
+    </div>`;
+  if (on.overview || on.summary) html += `</section>`;
 
   // ── 03 work completed
   const perStage = stages.map(s => {
@@ -183,8 +220,8 @@ export function buildReportHtml(o: ReportOptions): string {
     return { s, list, ts, allDone };
   });
   const main = [...perStage].sort((a, b) => b.list.length - a.list.length)[0];
-  html += `<section class="page">${header('WORK COMPLETED THIS PERIOD')}
-    <h3><i>03</i> Work completed this period</h3>
+  if (on.work) html += `<section class="page">${header('WORK COMPLETED THIS PERIOD')}
+    <h3><i>${no()}</i> Work completed this period</h3>
     <p>The following remediation works were carried out between ${esc(fmtDate(period.from))} and ${esc(fmtDate(period.to))}.
     ${main ? `Works during this reporting period focused primarily on ${esc(titleCase(main.s))}.` : ''}
     ${team.length ? `Field activities carried out by the site team (${esc(team.join(', '))})` : 'Field activities'} included ${esc(typesWorked.join(', ').toLowerCase() || 'façade repairs')}.
@@ -202,16 +239,17 @@ export function buildReportHtml(o: ReportOptions): string {
   </section>`;
 
   // ── 04 stage by stage
-  html += `<section class="page intro">${header('STAGE-BY-STAGE PROGRESS')}
-    <h3><i>04</i> Stage-by-stage progress</h3>
+  const stagesNo = on.stages ? no() : '';
+  if (on.stages) html += `<section class="page intro">${header('STAGE-BY-STAGE PROGRESS')}
+    <h3><i>${stagesNo}</i> Stage-by-stage progress</h3>
     <p>The remediation works carried out on each active stage: the façade reference drawing, the drop/level grid with every defect worked this period marked, and the Before / During / After photographic evidence for each defect.</p>`;
-  perStage.forEach((x, si) => {
+  if (on.stages) perStage.forEach((x, si) => {
     const list = [...x.list].sort(byLocation);
     const drops = [...new Set(list.map(d => d.drop))].sort((a, b) => dropRank(a) - dropRank(b));
     const levels = [...new Set(list.map(d => d.level))].sort((a, b) => levelRank(b) - levelRank(a));
     const fcrs = o.stageImage(x.s);
     const numOf = new Map(list.map((d, i) => [d.id, i + 1]));
-    html += `<div class="stage-head"><small>4.${si + 1} · STAGE</small><h3>${esc(titleCase(x.s))}</h3>
+    html += `<div class="stage-head"><small>${Number(stagesNo)}.${si + 1} · STAGE</small><h3>${esc(titleCase(x.s))}</h3>
       <span><b>${list.length}</b> defects worked · Drops D${esc(drops[0])}–D${esc(drops[drops.length - 1])} · L${esc(levels[levels.length - 1])}–L${esc(levels[0])}</span></div>
       ${fcrs ? `<div class="fcrs"><img src="${esc(img(fcrs, 1400))}"/><small>Façade reference drawing — ${esc(titleCase(x.s))}</small></div>` : ''}
       <table class="matrix"><thead><tr><th>Level / Drop</th>${drops.map(d => `<th>D${esc(d)}</th>`).join('')}</tr></thead><tbody>
@@ -259,11 +297,11 @@ export function buildReportHtml(o: ReportOptions): string {
         .join('')}
       </tbody></table>`;
   });
-  html += `</section>`;
+  if (on.stages) html += `</section>`;
 
   // ── 05 traceability
-  html += `<section class="page">${header('DEFECT TRACEABILITY MATRIX — B / D / A')}
-    <h3><i>05</i> Defect traceability matrix — B / D / A</h3>
+  if (on.matrix) html += `<section class="page">${header('DEFECT TRACEABILITY MATRIX — B / D / A')}
+    <h3><i>${no()}</i> Defect traceability matrix — B / D / A</h3>
     <p>Every defect worked during this reporting period, sorted by drop and level within each stage, with its photographic evidence status and remediation progress.</p>
     <div class="kpis four"><div class="k blue"><b>${total}</b><small>TOTAL</small></div><div class="k green"><b>${completed}</b><small>COMPLETED</small></div><div class="k amber"><b>${inProgress}</b><small>IN PROGRESS</small></div><div class="k grey"><b>${pending}</b><small>NOT STARTED</small></div></div>
     <table class="grid"><thead><tr><th>DEFECT</th><th>LOCATION</th><th>DEFECT TYPE</th><th class="c">B</th><th class="c">D</th><th class="c">A</th><th>STATUS</th></tr></thead><tbody>
@@ -303,9 +341,11 @@ export function buildReportHtml(o: ReportOptions): string {
     const allQ = q(list);
     return { t, unit, n: list.length, q: allQ, wip: wip.length, qw: q(wip), done: done.length, qd: q(done), rem: list.length - done.length, qr: allQ - q(done), dt: doneThis.length, qdt: q(doneThis), p: allQ ? pct(q(done), allQ) : pct(done.length, list.length) };
   });
-  const qty = (v: number, unit: string) => (v ? `<br/><span class="muted">${Math.round(v * 100) / 100} ${unit}</span>` : '');
-  html += `<section class="page">${header('OVERALL PROGRESS STATUS')}
-    <h3><i>06</i> Overall progress status</h3>
+  const qty = (v: number, unit: string) => (v && !st.noQuantities ? `<br/><span class="muted">${Math.round(v * 100) / 100} ${unit}</span>` : '');
+  if (st.noQuantities) byType.forEach(r => (r.p = pct(r.done, r.n)));
+  if (on.overall || on.byType) html += `<section class="page">`;
+  if (on.overall) html += `${header('OVERALL PROGRESS STATUS')}
+    <h3><i>${no()}</i> Overall progress status</h3>
     <p>Cumulative defect resolution across the stages in this issue (every defect of each stage, not only this period's), as at ${esc(today)}.</p>
     <table class="grid"><thead><tr><th>STAGE</th><th class="n">TOTAL</th><th class="n">RESOLVED</th><th class="n">IN PROGRESS</th><th>PROGRESS</th></tr></thead><tbody>
     ${stageAll
@@ -315,10 +355,10 @@ export function buildReportHtml(o: ReportOptions): string {
       )
       .join('')}
     <tr class="tot"><td><b>All stages</b></td><td class="n"><b>${sum.n}</b></td><td class="n"><b>${sum.done}</b></td><td class="n"><b>${sum.wip}</b></td><td><div class="bar sm"><i style="width:${pct(sum.done, sum.n)}%" class="bg-g"></i><i style="width:${pct(sum.wip, sum.n)}%" class="bg-a"></i></div> <b>${pct(sum.done, sum.n)}%</b></td></tr>
-    </tbody></table>
-    ${header('PROGRESS BY DEFECT TYPE')}
-    <h3><i>07</i> Progress by defect type</h3>
-    <p>Every defect identified on ${esc(stagesText)}, by defect type and quantity, and how much of it has been repaired, as at ${esc(today)}.</p>
+    </tbody></table>`;
+  if (on.byType) html += `${header('PROGRESS BY DEFECT TYPE')}
+    <h3><i>${no()}</i> Progress by defect type</h3>
+    <p>Every defect identified on ${esc(stagesText)}, by defect type${st.noQuantities ? '' : ' and quantity'}, and how much of it has been repaired, as at ${esc(today)}.</p>
     <table class="grid"><thead><tr><th>DEFECT TYPE</th><th class="n">TOTAL IDENTIFIED</th><th class="n">IN PROGRESS</th><th class="n">COMPLETED</th><th class="n">REMAINING</th><th class="n">COMPLETED THIS PERIOD</th><th class="n">PROGRESS</th></tr></thead><tbody>
     ${byType
       .map(
@@ -327,12 +367,25 @@ export function buildReportHtml(o: ReportOptions): string {
       )
       .join('')}
     </tbody></table>
-    <p class="note">In progress = During photograph on file, no After yet. Completed = After photograph on file. Progress = share completed — of the quantity where the type is measured, otherwise of the number of defects.</p>
-    <p class="note">This report has been prepared by CPR Group Australia Pty Ltd using data from the CPR Inspection Gallery. All defect records, repair evidence and inspection data referenced herein are stored and accessible in the system.</p>
-  </section>`;
+    <p class="note">In progress = During photograph on file, no After yet. Completed = After photograph on file. Progress = share completed${st.noQuantities ? ' of the number of defects' : ' — of the quantity where the type is measured, otherwise of the number of defects'}.</p>`;
+  const closing = `<p class="note">This report has been prepared by CPR Group Australia Pty Ltd using data from the CPR Inspection Gallery. All defect records, repair evidence and inspection data referenced herein are stored and accessible in the system.</p>`;
+
+  // ── Free-text sections (only those with text); the closing note goes at the very end.
+  const extras = EXTRA_SECTIONS.filter(x => st[x.key].trim());
+  const paras = (s: string) =>
+    s
+      .trim()
+      .split(/\n\s*\n|\n/)
+      .filter(l => l.trim())
+      .map(l => (/^\s*[-•*]\s+/.test(l) ? `<p class="li">• ${esc(l.replace(/^\s*[-•*]\s+/, ''))}</p>` : `<p>${esc(l)}</p>`))
+      .join('');
+  if (extras.length)
+    html += `<section class="page">${extras.map(x => `${header(x.label)}<h3><i>${no()}</i> ${esc(x.title)}</h3>${paras(st[x.key])}`).join('')}${closing}</section>`;
+  else if (on.overall || on.byType) html += `${closing}</section>`;
+  else html += `<section class="page">${closing}</section>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Progress Report ${esc(o.reportNumber)} – ${esc(o.projectName)}</title><style>${CSS}</style></head>
-<body><div id="src">${html}</div><div id="out"></div>
+<body class="ts${st.textSize}"><div id="src">${html}</div><div id="out"></div>
 <template id="tpl"><div class="sheet"><div class="ph"><img src="${esc(abs(o.logoUrl))}" alt="CPR"/><b>CPR Group Australia Pty Ltd</b><small>ACN 153 265 475 &nbsp;|&nbsp; ABN 72 153 265 475</small></div><div class="pbody"></div><div class="pf">
 <div><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>1800 FACADE (322 233)</div>
 <div><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 6l9 7 9-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>info@facadeupgrades.com.au</div>
@@ -414,7 +467,9 @@ const CSS = `
 .run{display:flex;justify-content:space-between;font-size:8px;letter-spacing:.1em;color:#9ca3af;border-top:1px solid #c7d2fe;padding-top:6px;margin:6mm 0 4mm}.pbody>.run:first-child,.pbody>div:first-child>.run:first-child{margin-top:2mm}
 h3{font-size:20px;margin:16px 0 8px;display:flex;gap:10px;align-items:baseline}h3:after{content:'';flex:1;height:1px;background:#e5e7eb;align-self:center;margin-left:8px}h3 i{font-style:normal;color:#6b7fd7;font-weight:300}
 h4{font-size:11px;margin:14px 0 6px;color:#374151;letter-spacing:.02em}
-p{margin:6px 0 10px;color:#374151}.muted{color:#6b7280}.note{font-size:8.5px;color:#6b7280}
+p{margin:6px 0 10px;color:#374151}p.li{margin:3px 0 3px 10px}
+.ts1 p:not(.note),.ts1 .grid td,.ts1 .kv td{font-size:12.5px}.ts1 .evidence td.who{font-size:11px}.ts1 h3{font-size:22px}
+.ts2 p:not(.note),.ts2 .grid td,.ts2 .kv td{font-size:14px}.ts2 .evidence td.who{font-size:12.5px}.ts2 h3{font-size:24px}.muted{color:#6b7280}.note{font-size:8.5px;color:#6b7280}
 .brand{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111827;padding-bottom:8px}.co{font-size:10px;font-weight:700;letter-spacing:.2em;color:#111827}
 .brand-r{text-align:right;font-size:9px;color:#374151;display:flex;flex-direction:column;align-items:flex-end;line-height:1.3}.brand-r img{height:40px;margin-bottom:3px}.brand-r b{color:#1e3a8a;font-size:10.5px}.brand-r b.cn{color:#111827;font-size:10px}.brand-r small{font-size:7.5px;color:#4b5563}.brand-r .rule{display:block;width:260px;height:1px;background:linear-gradient(90deg,transparent,#1e3a8a);margin:4px 0}
 .cover-head{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:30px 0 14px}.cover-head h1{font-size:34px;line-height:1.05;color:#1e3a8a;margin:0;letter-spacing:.01em}
