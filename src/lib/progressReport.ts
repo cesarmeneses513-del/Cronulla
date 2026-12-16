@@ -133,7 +133,7 @@ export function buildReportHtml(o: ReportOptions): string {
 
   // ── Cover
   let html = `<section class="page cover">
-    <div class="brand"><span class="co">CPR GROUP AUSTRALIA PTY LTD</span><div class="brand-r"><img src="${esc(abs(o.logoUrl))}" alt="CPR"/><b class="cn">CPR Group Australia Pty Ltd</b><small>ACN 153 265 475 &nbsp;|&nbsp; ABN 72 153 265 475</small><i class="rule"></i><b>CPR Inspection Gallery · Defect &amp; Repair Register</b><span>Inspection, Repair Evidence and Progress Tracking</span></div></div>
+    <div class="brand"><span class="co">CPR GROUP AUSTRALIA PTY LTD</span><div class="brand-r"><img src="${esc(abs(o.logoUrl))}" alt="CPR"/><b class="cn">CPR Group Australia Pty Ltd</b><small>ACN 153 265 475 &nbsp;|&nbsp; ABN 72 153 265 475</small><i class="rule"></i><b>AIMMS · Building Asset Intelligent Model</b><span>Compliance, Cost, Quality, Transparency, Assurance</span></div></div>
     <div class="cover-head"><h1>PROGRESS<br/>REPORT</h1><div class="period"><small>REPORTING PERIOD</small><div>${esc(periodText)}</div></div></div>
     <h2 class="proj">${esc(o.projectName)}</h2>
     <div class="addr">${esc(o.address)}</div>
