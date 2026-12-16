@@ -328,26 +328,81 @@ export function buildReportHtml(o: ReportOptions): string {
   </section>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Progress Report ${esc(o.reportNumber)} – ${esc(o.projectName)}</title><style>${CSS}</style></head>
-<body><table class="layout">
-<thead><tr><td><div class="ph"><img src="${esc(abs(o.logoUrl))}" alt="CPR"/><b>CPR Group Australia Pty Ltd</b><small>ACN 153 265 475 &nbsp;|&nbsp; ABN 72 153 265 475</small></div></td></tr></thead>
-<tfoot><tr><td><div class="pf">
+<body><div id="src">${html}</div><div id="out"></div>
+<template id="tpl"><div class="sheet"><div class="ph"><img src="${esc(abs(o.logoUrl))}" alt="CPR"/><b>CPR Group Australia Pty Ltd</b><small>ACN 153 265 475 &nbsp;|&nbsp; ABN 72 153 265 475</small></div><div class="pbody"></div><div class="pf">
 <div><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>1800 FACADE (322 233)</div>
 <div><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 6l9 7 9-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>info@facadeupgrades.com.au</div>
 <div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18" fill="none" stroke="currentColor" stroke-width="2"/></svg>www.cprfacadeupgrades.com.au</div>
 <div><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>98 Victoria Rd, North Parramatta NSW 2151</div>
-</div></td></tr></tfoot>
-<tbody><tr><td class="body">${html}</td></tr></tbody></table>
-<script>if(window.parent===window)window.addEventListener('load',()=>setTimeout(()=>window.print(),600));</script></body></html>`;
+<span class="pn"></span></div></div></template>
+<script>${PAGINATE}</script></body></html>`;
 }
+
+// Lays the report out on A4 sheets, each with the CPR header, the contact footer and its number
+// (browsers don't repeat a header and footer on every printed page in the same way, Safari not at all).
+// Runs in the report's window once its pictures are loaded, then opens the print dialog.
+const PAGINATE = `
+(function(){
+  var src=document.getElementById('src'),out=document.getElementById('out'),tpl=document.getElementById('tpl');
+  var body,n=0;
+  function newPage(){n++;var pg=tpl.content.firstElementChild.cloneNode(true);pg.querySelector('.pn').textContent=n;out.appendChild(pg);body=pg.querySelector('.pbody');}
+  function fits(){return body.scrollHeight<=body.clientHeight+1;}
+  function isHead(el){return el&&(/^H[34]$/.test(el.tagName)||el.classList.contains('stage-head'));}
+  function shell(t){var c=t.cloneNode(false);if(t.tHead)c.appendChild(t.tHead.cloneNode(true));c.appendChild(document.createElement('tbody'));return c;}
+  function splitTable(t){
+    var rows=[].slice.call(t.tBodies[0].rows),cur=shell(t);body.appendChild(cur);
+    rows.forEach(function(r){
+      cur.tBodies[0].appendChild(r);
+      if(fits())return;
+      cur.tBodies[0].removeChild(r);
+      var moveHead=null;
+      if(!cur.tBodies[0].rows.length){body.removeChild(cur);var prev=body.lastElementChild;if(isHead(prev)&&body.children.length>1){moveHead=prev;body.removeChild(prev);}}
+      newPage();if(moveHead)body.appendChild(moveHead);
+      cur=shell(t);body.appendChild(cur);cur.tBodies[0].appendChild(r);
+    });
+  }
+  function place(el){
+    if(el.tagName==='TABLE'&&el.tBodies[0]&&el.tBodies[0].rows.length>1){splitTable(el);return;}
+    body.appendChild(el);if(fits())return;
+    body.removeChild(el);
+    if(body.children.length){var prev=body.lastElementChild,moveHead=null;if(isHead(prev)&&body.children.length>1){moveHead=prev;body.removeChild(prev);}newPage();if(moveHead)body.appendChild(moveHead);}
+    body.appendChild(el);
+  }
+  function run(){
+    newPage();
+    [].slice.call(src.children).forEach(function(sec,i){
+      if(i>0&&body.children.length)newPage();
+      var kids=[].slice.call(sec.children);
+      // A heading stays with what follows it (unless that is a table, handled row by row).
+      for(var k=0;k<kids.length;k++){
+        var el=kids[k];
+        if(isHead(el)&&kids[k+1]&&kids[k+1].tagName!=='TABLE'){var w=document.createElement('div');w.appendChild(el);w.appendChild(kids[k+1]);k++;place(w);}
+        else place(el);
+      }
+    });
+    src.remove();
+    if(window.parent===window)setTimeout(function(){window.print();},300);
+  }
+  var imgs=[].slice.call(src.querySelectorAll('img')),left=imgs.length,done=false;
+  function go(){if(!done){done=true;run();}}
+  if(!left)go();
+  imgs.forEach(function(im){if(im.complete){if(--left===0)go();}else{im.addEventListener('load',function(){if(--left===0)go();});im.addEventListener('error',function(){if(--left===0)go();});}});
+  setTimeout(go,20000);
+})();
+`;
 
 const CSS = `
 @page{size:A4;margin:0}
 *{box-sizing:border-box}body{margin:0;font:11px/1.45 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#111827;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.page{padding:2px 2px 8px}.page+.page{break-before:page}
-table.layout{width:100%;border-collapse:collapse}table.layout>thead>tr>td,table.layout>tfoot>tr>td{padding:0 12mm}table.layout>tbody>tr>td.body{padding:0 12mm}
+#src{position:absolute;left:-10000px;top:0;width:186mm}
+.sheet{width:210mm;height:296mm;padding:0 12mm;display:flex;flex-direction:column;overflow:hidden;background:#fff;break-after:page;page-break-after:always;position:relative}
+.sheet:last-child{break-after:auto;page-break-after:auto}
+.pbody{flex:1;min-height:0;overflow:hidden}
+.pn{position:absolute;right:0;bottom:8mm;font-size:8px;color:#9ca3af;font-weight:400}
+.keep{break-inside:avoid}
 .ph{display:flex;flex-direction:column;align-items:flex-end;padding:9mm 0 2mm;border-bottom:1px solid #1e3a8a;margin-bottom:4mm;line-height:1.25}
 .ph img{height:36px;margin-bottom:2px}.ph b{font-size:9.5px;color:#111827}.ph small{font-size:7.5px;color:#4b5563}
-.pf{padding:3mm 0 8mm;margin-top:3mm;border-top:2px solid;border-image:linear-gradient(90deg,#1e3a8a,#c7d2fe 60%,transparent) 1;color:#1e3a8a;font-weight:700;font-size:8.5px;line-height:1.55}
+.pf{position:relative;padding:3mm 0 8mm;margin-top:3mm;border-top:2px solid;border-image:linear-gradient(90deg,#1e3a8a,#c7d2fe 60%,transparent) 1;color:#1e3a8a;font-weight:700;font-size:8.5px;line-height:1.55}
 .pf div{display:flex;align-items:center;gap:6px}.pf svg{width:10px;height:10px;fill:currentColor}
 .run{display:flex;justify-content:space-between;font-size:8px;letter-spacing:.08em;color:#9ca3af;border-top:1px solid #c7d2fe;padding-top:6px;margin:4px 0 10px}
 h3{font-size:20px;margin:16px 0 8px;display:flex;gap:10px;align-items:baseline}h3 i{font-style:normal;color:#6b7fd7;font-weight:300}
@@ -389,5 +444,5 @@ table.evidence{width:100%;border-collapse:collapse}.evidence th{background:#1118
 .evidence tr{page-break-inside:avoid}figure{margin:0 0 5px}figure img{width:100%;height:30mm;object-fit:cover;border-radius:5px;display:block}
 figcaption{font-size:7.5px;color:#6b7280;margin-top:1px}.new{display:inline-block;background:#3b5bdb;color:#fff;font-size:6.5px;padding:1px 6px;border-radius:7px;margin-top:2px;letter-spacing:.06em}
 .empty{height:30mm;border-radius:5px;background:#f3f4f6;color:#9ca3af;font-size:7.5px;display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.06em}
-@media screen{body{background:#e5e7eb}table.layout{background:#fff;width:210mm;margin:12px auto;box-shadow:0 2px 10px rgba(0,0,0,.15)}.page+.page{border-top:1px dashed #d1d5db;margin-top:10mm;padding-top:6mm}}
+@media screen{body{background:#e5e7eb;padding:12px 0}.sheet{margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.15)}}
 `;
