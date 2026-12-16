@@ -1686,7 +1686,7 @@ export default function App() {
         totalPhotos={totalPhotos}
         onNewDefect={can('defects.create') ? handleNewDefect : undefined}
         onExportCsv={can('csv.export') ? handleExportCsv : undefined}
-        onNewReport={effectiveRole && effectiveRole !== 'client' ? () => setIsReportOpen(true) : undefined}
+        onNewReport={effectiveRole === 'admin' || effectiveRole === 'project_manager' ? () => setIsReportOpen(true) : undefined}
         onOpenImportModal={can('csv.import') ? () => setIsImportModalOpen(true) : undefined}
         onRenumber={supabase && can('renumber') && CURRENT_PROJECT === DEFAULT_PROJECT ? handleRenumber : undefined}
         onOpenHistoryAllowed={can('history.view')}

@@ -2,8 +2,8 @@
 -- whom and with which defects (so any of them can be opened again). Run once in Supabase →
 -- SQL Editor (safe to run again).
 --
--- Everyone who sees a building, except clients, sees and makes its reports; only administrators
--- delete them (the others hide them).
+-- Administrators and Project Managers who see a building see and make its reports; only
+-- administrators delete them (Project Managers hide them).
 
 create table if not exists public.progress_reports (
   id bigint generated always as identity primary key,
@@ -29,11 +29,11 @@ drop policy if exists "progress reports insert" on public.progress_reports;
 drop policy if exists "progress reports update" on public.progress_reports;
 drop policy if exists "progress reports delete" on public.progress_reports;
 create policy "progress reports read" on public.progress_reports for select to authenticated
-  using (public.can_see_project(project_id) and public.my_role() <> 'client');
+  using (public.can_see_project(project_id) and public.my_role() in ('admin', 'project_manager'));
 create policy "progress reports insert" on public.progress_reports for insert to authenticated
-  with check (public.can_see_project(project_id) and public.my_role() <> 'client');
+  with check (public.can_see_project(project_id) and public.my_role() in ('admin', 'project_manager'));
 create policy "progress reports update" on public.progress_reports for update to authenticated
-  using (public.can_see_project(project_id) and public.my_role() <> 'client')
-  with check (public.can_see_project(project_id) and public.my_role() <> 'client');
+  using (public.can_see_project(project_id) and public.my_role() in ('admin', 'project_manager'))
+  with check (public.can_see_project(project_id) and public.my_role() in ('admin', 'project_manager'));
 create policy "progress reports delete" on public.progress_reports for delete to authenticated
   using (public.is_admin());
