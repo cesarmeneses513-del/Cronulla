@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, FileText, ChevronDown, ChevronRight, Printer } from 'lucide-react';
+import { X, FileText, ChevronDown, ChevronRight, Printer, Plus, Download, EyeOff, Eye, ArrowLeft, Loader2 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import { useDefectTypes } from '../lib/defectTypes';
 import { stageImageFor } from '../data/stageImages';
 import { ReportPeriod, buildReportHtml, byLocation, workedIn } from '../lib/progressReport';
+import { SavedReport, fetchReports, saveReport, setReportHidden } from '../lib/progressReports';
 
-// Data → Progress report: choose the period (and, if wanted, the defects), then the report opens
-// in a new tab ready to save as PDF.
+// Data → Progress report: the reports already made for the building (open again, hide), and a new
+// one: choose the period (and, if wanted, the defects), then it opens ready to save as PDF.
 
 type Range = 'week' | 'two' | 'custom';
 
@@ -59,6 +60,23 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
   const [picking, setPicking] = useState(false);
   // Defects left out by hand (everything worked is included by default).
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  // Reports made so far (null while loading; 'off' when they can't be read, e.g. the table isn't
+  // created yet: then only a new one can be made).
+  const [reports, setReports] = useState<SavedReport[] | null | 'off'>(null);
+  const [view, setView] = useState<'list' | 'new'>('list');
+  const [showHidden, setShowHidden] = useState(false);
+  const reload = () => fetchReports(projectId).then(r => setReports(r ?? 'off'));
+  useEffect(() => {
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
+  useEffect(() => {
+    if (reports === 'off') setView('new');
+    if (Array.isArray(reports)) {
+      const max = Math.max(stored.last || 0, ...reports.map(r => r.number));
+      setReportNumber(String(max + 1).padStart(3, '0'));
+    }
+  }, [reports, stored.last]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -111,23 +129,7 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
     } catch {}
   };
 
-  const create = () => {
-    const html = buildReportHtml({
-      projectName,
-      address,
-      coverUrl,
-      logoUrl: '/cpr-logo-full.png',
-      period,
-      reportNumber,
-      client,
-      preparedBy: prepared,
-      reviewedBy,
-      included,
-      all: items,
-      types,
-      stageImage: s => stageImageFor(s)?.full || null,
-    });
-    remember();
+  const openHtml = (html: string) => {
     // Installed app (home screen): a new tab would open outside it, empty. Show it here instead.
     const standalone =
       window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -136,21 +138,66 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
       win.document.open();
       win.document.write(html);
       win.document.close();
-      onClose();
     } else {
       setPreview(html);
     }
   };
 
+  const build = (p: ReportPeriod, list: DefectItem[], number: string, c: string, prep: string, rev: string) =>
+    buildReportHtml({
+      projectName,
+      address,
+      coverUrl,
+      logoUrl: '/cpr-logo-full.png',
+      period: p,
+      reportNumber: number,
+      client: c,
+      preparedBy: prep,
+      reviewedBy: rev,
+      included: list,
+      all: items,
+      types,
+      stageImage: s => stageImageFor(s)?.full || null,
+    });
+
+  const create = () => {
+    openHtml(build(period, included, reportNumber, client, prepared, reviewedBy));
+    remember();
+    const n = parseInt(reportNumber, 10);
+    if (!isNaN(n) && reports !== 'off') {
+      saveReport({
+        project_id: projectId,
+        number: n,
+        period_from: iso(period.from),
+        period_to: iso(period.to),
+        defect_ids: included.map(d => d.id),
+        client,
+        prepared_by: prepared,
+        reviewed_by: reviewedBy,
+      }).then(reload);
+    }
+    setView('list');
+  };
+
+  // A report made before, with the same period and defects (as they are now).
+  const reopen = (r: SavedReport) => {
+    const p = { from: startOfDay(fromIso(r.period_from)), to: endOfDay(fromIso(r.period_to)) };
+    const ids = new Set(r.defect_ids || []);
+    const list = (ids.size ? items.filter(d => ids.has(d.id)) : items.filter(d => workedIn(d, p))).sort(byLocation);
+    openHtml(build(p, list, String(r.number).padStart(3, '0'), r.client, r.prepared_by, r.reviewed_by));
+  };
+
+  const toggleHidden = (r: SavedReport) => setReportHidden(r.id, !r.hidden).then(reload);
+
   if (preview) {
     return (
       <div className="fixed inset-0 z-50 bg-slate-900 flex flex-col">
         <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900 text-white" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-          <button onClick={onClose} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-white/10 hover:bg-white/20">
+          <button onClick={() => setPreview(null)} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-white/10 hover:bg-white/20">
             <X className="w-4 h-4" />
             {t('Cerrar')}
           </button>
-          <span className="text-xs font-semibold truncate">{t('Informe de avance')} {reportNumber}</span>
+          <span className="text-xs font-semibold truncate">{t('Informe de avance')}</span>
           <button
             onClick={() => frameRef.current?.contentWindow?.print()}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 hover:bg-slate-100"
@@ -176,13 +223,108 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
     </button>
   );
   const field = 'w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300';
+  const shortRange = (a: string, b: string) => {
+    const f = fromIso(a), g = fromIso(b);
+    const m = (d: Date) => d.toLocaleDateString('en-AU', { month: 'short' });
+    return f.getMonth() === g.getMonth() && f.getFullYear() === g.getFullYear()
+      ? `${f.getDate()} – ${g.getDate()} ${m(g)}`
+      : `${f.getDate()} ${m(f)} – ${g.getDate()} ${m(g)}`;
+  };
+  const when = (s: string) =>
+    new Date(s).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  if (view === 'list') {
+    const list = Array.isArray(reports) ? reports.filter(r => showHidden || !r.hidden) : [];
+    const hiddenCount = Array.isArray(reports) ? reports.filter(r => r.hidden).length : 0;
+    return (
+      <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-start justify-center p-4 overflow-y-auto" onClick={onClose}>
+        <div className="w-full max-w-2xl my-auto bg-white rounded-xl shadow-2xl border border-slate-200" onClick={e => e.stopPropagation()}>
+          <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-slate-200">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <FileText className="w-4 h-4 text-slate-500" />
+              {t('Informes de avance')}
+            </h2>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setView('new')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {t('Nuevo informe')}
+              </button>
+              <button onClick={onClose} className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          {reports === null ? (
+            <div className="flex justify-center py-10 text-slate-400">
+              <Loader2 className="w-5 h-5 animate-spin" />
+            </div>
+          ) : list.length === 0 ? (
+            <p className="px-5 py-10 text-center text-sm text-slate-500">{t('Todavía no hay informes de este edificio.')}</p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              <div className="hidden sm:grid grid-cols-[4rem_1fr_9rem_auto] gap-3 px-5 py-2 text-[11px] font-semibold text-slate-500">
+                <span>{t('Número')}</span>
+                <span>{t('Periodo')}</span>
+                <span>{t('Creado')}</span>
+                <span />
+              </div>
+              {list.map(r => (
+                <div key={r.id} className={`grid grid-cols-[4rem_1fr_auto] sm:grid-cols-[4rem_1fr_9rem_auto] gap-3 items-center px-5 py-3 ${r.hidden ? 'opacity-50' : ''}`}>
+                  <b className="text-sm text-slate-900">#{String(r.number).padStart(3, '0')}</b>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900">{shortRange(r.period_from, r.period_to)}</p>
+                    <p className="text-xs text-slate-500 truncate">
+                      {r.prepared_by || '—'} · {t('{n} defectos', { n: (r.defect_ids || []).length })}
+                    </p>
+                  </div>
+                  <span className="hidden sm:block text-xs text-slate-500">{when(r.updated_at || r.created_at)}</span>
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() => reopen(r)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      {t('Abrir')}
+                    </button>
+                    <button
+                      onClick={() => toggleHidden(r)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg"
+                    >
+                      {r.hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      {r.hidden ? t('Mostrar') : t('Ocultar')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {hiddenCount > 0 && (
+            <div className="px-5 py-3 border-t border-slate-200">
+              <button onClick={() => setShowHidden(v => !v)} className="text-xs text-slate-500 hover:text-slate-900 hover:underline">
+                {showHidden ? t('No mostrar los ocultos') : t('Ver ocultos ({n})', { n: hiddenCount })}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-start justify-center p-4 overflow-y-auto" onClick={onClose}>
       <div className="w-full max-w-lg my-auto bg-white rounded-xl shadow-2xl border border-slate-200" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <FileText className="w-4 h-4 text-slate-500" />
+            {reports !== 'off' ? (
+              <button onClick={() => setView('list')} className="p-1 -ml-1 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md">
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            ) : (
+              <FileText className="w-4 h-4 text-slate-500" />
+            )}
             {t('Nuevo informe de avance')}
           </h2>
           <button onClick={onClose} className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md">
@@ -272,7 +414,7 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
         </div>
 
         <div className="flex justify-end gap-2 px-5 py-3 border-t border-slate-200">
-          <button onClick={onClose} className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg">
+          <button onClick={() => (reports === 'off' ? onClose() : setView('list'))} className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg">
             {t('Cancelar')}
           </button>
           <button
