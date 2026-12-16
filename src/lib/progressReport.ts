@@ -75,7 +75,20 @@ export interface ReportSettings {
   programme: string;
   nextPeriod: string;
   risks: string;
+  // Each section's paragraph written by hand (missing: the automatic one).
+  texts: Partial<Record<SectionKey, string>>;
+  // Whether a section starts on a new page (missing: as usual, see DEFAULT_BREAKS).
+  breaks: Partial<Record<SectionKey, boolean>>;
 }
+export const DEFAULT_BREAKS: Record<SectionKey, boolean> = {
+  overview: true,
+  summary: false,
+  work: true,
+  stages: true,
+  matrix: true,
+  overall: true,
+  byType: false,
+};
 export const defaultSettings = (): ReportSettings => ({
   textSize: 0,
   sections: { overview: true, summary: true, work: true, stages: true, matrix: true, overall: true, byType: true },
@@ -83,10 +96,18 @@ export const defaultSettings = (): ReportSettings => ({
   programme: '',
   nextPeriod: '',
   risks: '',
+  texts: {},
+  breaks: {},
 });
 export const fullSettings = (s?: Partial<ReportSettings>): ReportSettings => {
   const d = defaultSettings();
-  return { ...d, ...(s || {}), sections: { ...d.sections, ...(s?.sections || {}) } };
+  return {
+    ...d,
+    ...(s || {}),
+    sections: { ...d.sections, ...(s?.sections || {}) },
+    texts: { ...(s?.texts || {}) },
+    breaks: { ...(s?.breaks || {}) },
+  };
 };
 // The free-text sections, in their order at the end of the report.
 export const EXTRA_SECTIONS = [
@@ -134,6 +155,59 @@ export const measureOf = (d: DefectItem, types: DefectType[]) => {
   return { unit: 'unit', value: num(d.quantity) };
 };
 
+// The paragraph the report writes by itself under each section's title (the editor lets it be
+// rewritten by hand).
+export function autoTexts(o: ReportOptions): Record<SectionKey, string> {
+  const { period, included } = o;
+  const st = fullSettings(o.settings);
+  const today = fmtDate(new Date());
+  const stages = [...new Set(included.map(d => d.orientation))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const stagesText = stages.map(titleCase).join(' and ');
+  const has = (d: DefectItem, ph: PhotoPhase) => photosOf(d, ph).length > 0;
+  const total = included.length;
+  const completed = included.filter(d => d.status === 'COMPLETED').length;
+  const team = [
+    ...new Set(
+      included.flatMap(d => (d.photos || []).filter((p): p is DefectPhoto => typeof p === 'object' && !!p.by && inPeriod(p.date, period)).map(p => p.by!))
+    ),
+  ];
+  const typesWorked = [...new Set(included.map(d => titleCase(d.defect)))];
+  const fullyDocumented = included.filter(d => has(d, 'BEFORE') && has(d, 'IN PROGRESS') && has(d, 'COMPLETED')).length;
+  const count = new Map<string, number>();
+  included.forEach(d => count.set(d.orientation, (count.get(d.orientation) || 0) + 1));
+  const main = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return {
+    overview: '',
+    summary: `Data extracted from CPR Inspection Gallery as at ${today}. This summary covers ${stagesText || 'the stages worked'}.`,
+    work:
+      `The following remediation works were carried out between ${fmtDate(period.from)} and ${fmtDate(period.to)}. ` +
+      (main ? `Works during this reporting period focused primarily on ${titleCase(main)}. ` : '') +
+      `${team.length ? `Field activities carried out by the site team (${team.join(', ')})` : 'Field activities'} included ${typesWorked.join(', ').toLowerCase() || 'façade repairs'}. ` +
+      `A total of ${total} defects recorded active field work during this period, with photographic evidence uploaded to the system. ` +
+      `Of the ${total} defects worked, ${fullyDocumented} have been fully documented (Before / During / After) and ${completed} are completed.`,
+    stages:
+      'The remediation works carried out on each active stage: the façade reference drawing, the drop/level grid with every defect worked this period marked, and the Before / During / After photographic evidence for each defect.',
+    matrix: 'Every defect worked during this reporting period, sorted by drop and level within each stage, with its photographic evidence status and remediation progress.',
+    overall: `Cumulative defect resolution across the stages in this issue (every defect of each stage, not only this period's), as at ${today}.`,
+    byType: `Every defect identified on ${stagesText}, by defect type${st.noQuantities ? '' : ' and quantity'}, and how much of it has been repaired, as at ${today}.`,
+  };
+}
+
+// A section's text as it goes in the report: the hand-written one, otherwise the automatic one.
+export const sectionText = (o: ReportOptions, auto: Record<SectionKey, string>, k: SectionKey) => {
+  const own = o.settings?.texts?.[k];
+  return own !== undefined ? own : auto[k];
+};
+export const startsPage = (o: ReportOptions, k: SectionKey) => o.settings?.breaks?.[k] ?? DEFAULT_BREAKS[k];
+
+// Text split in lines: an empty line or a new line starts a paragraph, "- " a bullet.
+export const textLines = (s: string) =>
+  s
+    .trim()
+    .split(/\n/)
+    .filter(l => l.trim())
+    .map(l => (/^\s*[-•*]\s+/.test(l) ? { bullet: true, text: l.replace(/^\s*[-•*]\s+/, '') } : { bullet: false, text: l.trim() }));
+
 export function buildReportHtml(o: ReportOptions): string {
   const { period, included, all, types } = o;
   const periodText = `${fmtDate(period.from)} – ${fmtDate(period.to)}`;
@@ -161,6 +235,17 @@ export function buildReportHtml(o: ReportOptions): string {
   // Sections are numbered in the order they appear (a section left out doesn't leave a gap).
   let secNo = 0;
   const no = () => String(++secNo).padStart(2, '0');
+  const auto = autoTexts(o);
+  const paras = (s: string) => textLines(s).map(l => (l.bullet ? `<p class="li">• ${esc(l.text)}</p>` : `<p>${esc(l.text)}</p>`)).join('');
+  const text = (k: SectionKey) => paras(sectionText(o, auto, k));
+  // Each section is its own block; one that doesn't start a page carries on under the one before.
+  // (The first one after the cover always starts its own page.)
+  let started = false;
+  const open = (k: SectionKey, extra = '') => {
+    const cont = started && !startsPage(o, k);
+    started = true;
+    return `<section class="page${extra}${cont ? ' cont' : ''}">`;
+  };
 
   // Section labels were a running header; the CPR block at the top of every page replaces them.
   // Section label under the page header, as in the AIMMS reports.
@@ -186,18 +271,17 @@ export function buildReportHtml(o: ReportOptions): string {
   </section>`;
 
   // ── 01 overview + 02 summary
-  if (on.overview || on.summary) html += `<section class="page">`;
-  if (on.overview) html += `${header('PROJECT OVERVIEW')}
-    <h3><i>${no()}</i> Project overview</h3>
+  if (on.overview) html += `${open('overview')}${header('PROJECT OVERVIEW')}
+    <h3><i>${no()}</i> Project overview</h3>${text('overview')}
     <table class="kv">
       <tr><th>PROJECT</th><td>${esc(o.projectName)} – Façade Remediation</td></tr>
       <tr><th>LOCATION</th><td>${esc(o.address || '—')}</td></tr>
       <tr><th>ACTIVE STAGE</th><td>${esc(stagesText || '—')}</td></tr>
       <tr><th>REPORTING PERIOD</th><td>${esc(periodText)}</td></tr>
-    </table>`;
-  if (on.summary) html += `${header('DEFECT & REPAIR REGISTER — SUMMARY')}
+    </table></section>`;
+  if (on.summary) html += `${open('summary')}${header('DEFECT & REPAIR REGISTER — SUMMARY')}
     <h3><i>${no()}</i> Defect &amp; repair register — summary</h3>
-    <p>Data extracted from CPR Inspection Gallery as at ${esc(today)}. This summary covers ${esc(stagesText || 'the stages worked')}.</p>
+    ${text('summary')}
     <div class="kpis">
       <div class="k blue"><small>TOTAL DEFECTS</small><b>${total}</b><span>Included in this issue</span></div>
       <div class="k"><small>BEFORE</small><b>${nB}</b><span>Before evidence captured</span></div>
@@ -209,8 +293,7 @@ export function buildReportHtml(o: ReportOptions): string {
       <div class="bar-top"><b class="g big">${pct(completed, total)}%</b> of the defects in this issue resolved <span class="chip">▲ ${completedThis} completed this period</span></div>
       <div class="bar"><i style="width:${pct(completed, total)}%" class="bg-g"></i><i style="width:${pct(inProgress, total)}%" class="bg-a"></i></div>
       <div class="legend"><span><em class="dot g"></em>Completed ${completed}</span><span><em class="dot a"></em>In progress ${inProgress}</span><span><em class="dot n"></em>Pending ${pending}</span><span class="r">This period: <b>${total}</b> worked · <b>${completedThis}</b> completed</span></div>
-    </div>`;
-  if (on.overview || on.summary) html += `</section>`;
+    </div></section>`;
 
   // ── 03 work completed
   const perStage = stages.map(s => {
@@ -220,13 +303,9 @@ export function buildReportHtml(o: ReportOptions): string {
     return { s, list, ts, allDone };
   });
   const main = [...perStage].sort((a, b) => b.list.length - a.list.length)[0];
-  if (on.work) html += `<section class="page">${header('WORK COMPLETED THIS PERIOD')}
+  if (on.work) html += `${open('work')}${header('WORK COMPLETED THIS PERIOD')}
     <h3><i>${no()}</i> Work completed this period</h3>
-    <p>The following remediation works were carried out between ${esc(fmtDate(period.from))} and ${esc(fmtDate(period.to))}.
-    ${main ? `Works during this reporting period focused primarily on ${esc(titleCase(main.s))}.` : ''}
-    ${team.length ? `Field activities carried out by the site team (${esc(team.join(', '))})` : 'Field activities'} included ${esc(typesWorked.join(', ').toLowerCase() || 'façade repairs')}.
-    A total of ${total} defects recorded active field work during this period, with photographic evidence uploaded to the system.
-    Of the ${total} defects worked, ${fullyDocumented} have been fully documented (Before / During / After) and ${completed} are completed.</p>
+    ${text('work')}
     <h4>Summary of stages worked this period</h4>
     <table class="grid"><thead><tr><th>STAGE</th><th>WORKS CARRIED OUT THIS PERIOD</th><th class="n">DEFECTS WORKED</th><th>STATUS</th></tr></thead><tbody>
     ${perStage
@@ -240,9 +319,9 @@ export function buildReportHtml(o: ReportOptions): string {
 
   // ── 04 stage by stage
   const stagesNo = on.stages ? no() : '';
-  if (on.stages) html += `<section class="page intro">${header('STAGE-BY-STAGE PROGRESS')}
+  if (on.stages) html += `${open('stages', ' intro')}${header('STAGE-BY-STAGE PROGRESS')}
     <h3><i>${stagesNo}</i> Stage-by-stage progress</h3>
-    <p>The remediation works carried out on each active stage: the façade reference drawing, the drop/level grid with every defect worked this period marked, and the Before / During / After photographic evidence for each defect.</p>`;
+    ${text('stages')}`;
   if (on.stages) perStage.forEach((x, si) => {
     const list = [...x.list].sort(byLocation);
     const drops = [...new Set(list.map(d => d.drop))].sort((a, b) => dropRank(a) - dropRank(b));
@@ -300,9 +379,9 @@ export function buildReportHtml(o: ReportOptions): string {
   if (on.stages) html += `</section>`;
 
   // ── 05 traceability
-  if (on.matrix) html += `<section class="page">${header('DEFECT TRACEABILITY MATRIX — B / D / A')}
+  if (on.matrix) html += `${open('matrix')}${header('DEFECT TRACEABILITY MATRIX — B / D / A')}
     <h3><i>${no()}</i> Defect traceability matrix — B / D / A</h3>
-    <p>Every defect worked during this reporting period, sorted by drop and level within each stage, with its photographic evidence status and remediation progress.</p>
+    ${text('matrix')}
     <div class="kpis four"><div class="k blue"><b>${total}</b><small>TOTAL</small></div><div class="k green"><b>${completed}</b><small>COMPLETED</small></div><div class="k amber"><b>${inProgress}</b><small>IN PROGRESS</small></div><div class="k grey"><b>${pending}</b><small>NOT STARTED</small></div></div>
     <table class="grid"><thead><tr><th>DEFECT</th><th>LOCATION</th><th>DEFECT TYPE</th><th class="c">B</th><th class="c">D</th><th class="c">A</th><th>STATUS</th></tr></thead><tbody>
     ${perStage
@@ -343,10 +422,9 @@ export function buildReportHtml(o: ReportOptions): string {
   });
   const qty = (v: number, unit: string) => (v && !st.noQuantities ? `<br/><span class="muted">${Math.round(v * 100) / 100} ${unit}</span>` : '');
   if (st.noQuantities) byType.forEach(r => (r.p = pct(r.done, r.n)));
-  if (on.overall || on.byType) html += `<section class="page">`;
-  if (on.overall) html += `${header('OVERALL PROGRESS STATUS')}
+  if (on.overall) html += `${open('overall')}${header('OVERALL PROGRESS STATUS')}
     <h3><i>${no()}</i> Overall progress status</h3>
-    <p>Cumulative defect resolution across the stages in this issue (every defect of each stage, not only this period's), as at ${esc(today)}.</p>
+    ${text('overall')}
     <table class="grid"><thead><tr><th>STAGE</th><th class="n">TOTAL</th><th class="n">RESOLVED</th><th class="n">IN PROGRESS</th><th>PROGRESS</th></tr></thead><tbody>
     ${stageAll
       .map(
@@ -355,10 +433,10 @@ export function buildReportHtml(o: ReportOptions): string {
       )
       .join('')}
     <tr class="tot"><td><b>All stages</b></td><td class="n"><b>${sum.n}</b></td><td class="n"><b>${sum.done}</b></td><td class="n"><b>${sum.wip}</b></td><td><div class="bar sm"><i style="width:${pct(sum.done, sum.n)}%" class="bg-g"></i><i style="width:${pct(sum.wip, sum.n)}%" class="bg-a"></i></div> <b>${pct(sum.done, sum.n)}%</b></td></tr>
-    </tbody></table>`;
-  if (on.byType) html += `${header('PROGRESS BY DEFECT TYPE')}
+    </tbody></table></section>`;
+  if (on.byType) html += `${open('byType')}${header('PROGRESS BY DEFECT TYPE')}
     <h3><i>${no()}</i> Progress by defect type</h3>
-    <p>Every defect identified on ${esc(stagesText)}, by defect type${st.noQuantities ? '' : ' and quantity'}, and how much of it has been repaired, as at ${esc(today)}.</p>
+    ${text('byType')}
     <table class="grid"><thead><tr><th>DEFECT TYPE</th><th class="n">TOTAL IDENTIFIED</th><th class="n">IN PROGRESS</th><th class="n">COMPLETED</th><th class="n">REMAINING</th><th class="n">COMPLETED THIS PERIOD</th><th class="n">PROGRESS</th></tr></thead><tbody>
     ${byType
       .map(
@@ -367,22 +445,13 @@ export function buildReportHtml(o: ReportOptions): string {
       )
       .join('')}
     </tbody></table>
-    <p class="note">In progress = During photograph on file, no After yet. Completed = After photograph on file. Progress = share completed${st.noQuantities ? ' of the number of defects' : ' — of the quantity where the type is measured, otherwise of the number of defects'}.</p>`;
+    <p class="note">In progress = During photograph on file, no After yet. Completed = After photograph on file. Progress = share completed${st.noQuantities ? ' of the number of defects' : ' — of the quantity where the type is measured, otherwise of the number of defects'}.</p></section>`;
   const closing = `<p class="note">This report has been prepared by CPR Group Australia Pty Ltd using data from the CPR Inspection Gallery. All defect records, repair evidence and inspection data referenced herein are stored and accessible in the system.</p>`;
 
   // ── Free-text sections (only those with text); the closing note goes at the very end.
   const extras = EXTRA_SECTIONS.filter(x => st[x.key].trim());
-  const paras = (s: string) =>
-    s
-      .trim()
-      .split(/\n\s*\n|\n/)
-      .filter(l => l.trim())
-      .map(l => (/^\s*[-•*]\s+/.test(l) ? `<p class="li">• ${esc(l.replace(/^\s*[-•*]\s+/, ''))}</p>` : `<p>${esc(l)}</p>`))
-      .join('');
-  if (extras.length)
-    html += `<section class="page">${extras.map(x => `${header(x.label)}<h3><i>${no()}</i> ${esc(x.title)}</h3>${paras(st[x.key])}`).join('')}${closing}</section>`;
-  else if (on.overall || on.byType) html += `${closing}</section>`;
-  else html += `<section class="page">${closing}</section>`;
+  if (extras.length) html += `<section class="page">${extras.map(x => `${header(x.label)}<h3><i>${no()}</i> ${esc(x.title)}</h3>${paras(st[x.key])}`).join('')}</section>`;
+  html += `<section class="page cont">${closing}</section>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Progress Report ${esc(o.reportNumber)} – ${esc(o.projectName)}</title><style>${CSS}</style></head>
 <body class="ts${st.textSize}"><div id="src">${html}</div><div id="out"></div>
@@ -428,7 +497,7 @@ const PAGINATE = `
   function run(){
     newPage();
     [].slice.call(src.children).forEach(function(sec,i){
-      if(i>0&&body.children.length)newPage();
+      if(i>0&&body.children.length&&!sec.classList.contains('cont'))newPage();
       var kids=[].slice.call(sec.children);
       // A heading stays with what follows it (unless that is a table, handled row by row).
       for(var k=0;k<kids.length;k++){

@@ -23,6 +23,11 @@ import {
   ReportOptions,
   abs,
   fullSettings,
+  autoTexts,
+  sectionText,
+  startsPage,
+  textLines,
+  type SectionKey,
   byLocation,
   dropRank,
   fmtDate,
@@ -153,6 +158,12 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   const on = st.sections;
   let secNo = 0;
   const no = () => String(++secNo).padStart(2, '0');
+  const auto = autoTexts(o);
+  const lines = (s: string, after = 100) => textLines(s).map(l => p(l.bullet ? `•  ${l.text}` : l.text, { after }));
+  const text = (k: SectionKey) => lines(sectionText(o, auto, k), 120);
+  // The first section shown after the cover always starts its own page.
+  const firstOn = (['overview', 'summary', 'work', 'stages', 'matrix', 'overall', 'byType'] as SectionKey[]).find(k => on[k]);
+  const brk = (k: SectionKey) => k === firstOn || startsPage(o, k);
   // A section left out: what it added to the body is dropped again.
   const keepFrom = (start: number, keep: boolean) => {
     if (!keep) body.length = start;
@@ -278,7 +289,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
 
   // ── 01 + 02
   let mark0 = body.length;
-  body.push(...sectionTitle(on.overview ? no() : '', 'Project overview', 'PROJECT OVERVIEW', o.projectName));
+  body.push(...sectionTitle(on.overview ? no() : '', 'Project overview', 'PROJECT OVERVIEW', o.projectName, brk('overview')), ...text('overview'));
   const kv = (k: string, v: string) => new TableRow({ children: [cell(k, { color: GREY, size: 15, bold: true, width: 35 }), cell(v, { width: 65 })] });
   body.push(
     table([
@@ -290,8 +301,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   );
   keepFrom(mark0, on.overview);
   mark0 = body.length;
-  body.push(...sectionTitle(on.summary ? no() : '', 'Defect & repair register — summary', 'DEFECT & REPAIR REGISTER — SUMMARY', o.projectName, !on.overview));
-  body.push(p(`Data extracted from CPR Inspection Gallery as at ${today}. This summary covers ${stagesText}.`, { after: 120 }));
+  body.push(...sectionTitle(on.summary ? no() : '', 'Defect & repair register — summary', 'DEFECT & REPAIR REGISTER — SUMMARY', o.projectName, brk('summary')), ...text('summary'));
   const nB = included.filter(d => has(d, 'BEFORE')).length;
   const nD = included.filter(d => has(d, 'IN PROGRESS')).length;
   const nA = included.filter(d => has(d, 'COMPLETED')).length;
@@ -330,16 +340,9 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
 
   // ── 03
   mark0 = body.length;
-  body.push(...sectionTitle(on.work ? no() : '', 'Work completed this period', 'WORK COMPLETED THIS PERIOD', o.projectName));
+  body.push(...sectionTitle(on.work ? no() : '', 'Work completed this period', 'WORK COMPLETED THIS PERIOD', o.projectName, brk('work')));
   body.push(
-    p(
-      `The following remediation works were carried out between ${fmtDate(period.from)} and ${fmtDate(period.to)}. ` +
-        (main ? `Works during this reporting period focused primarily on ${titleCase(main.s)}. ` : '') +
-        `${team.length ? `Field activities carried out by the site team (${team.join(', ')})` : 'Field activities'} included ${typesWorked.join(', ').toLowerCase() || 'façade repairs'}. ` +
-        `A total of ${total} defects recorded active field work during this period, with photographic evidence uploaded to the system. ` +
-        `Of the ${total} defects worked, ${fullyDocumented} have been fully documented (Before / During / After) and ${completed} are completed.`,
-      { after: 200 }
-    ),
+    ...text('work'),
     p(t('Summary of stages worked this period', { bold: true, size: 20 }), { after: 80 }),
     table([
       headRow(['STAGE', 'WORKS CARRIED OUT THIS PERIOD', 'DEFECTS WORKED', 'STATUS'], [15, 55, 15, 15]),
@@ -362,12 +365,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   // ── 04
   mark0 = body.length;
   const stagesNo = on.stages ? no() : '';
-  body.push(...sectionTitle(stagesNo, 'Stage-by-stage progress', 'STAGE-BY-STAGE PROGRESS', o.projectName));
-  body.push(
-    p(
-      'The remediation works carried out on each active stage: the façade reference drawing, the drop/level grid with every defect worked this period marked, and the Before / During / After photographic evidence for each defect.'
-    )
-  );
+  body.push(...sectionTitle(stagesNo, 'Stage-by-stage progress', 'STAGE-BY-STAGE PROGRESS', o.projectName, brk('stages')), ...text('stages'));
   perStage.forEach((x, si) => {
     const list = x.list;
     const drops = [...new Set(list.map(d => d.drop))].sort((a, b) => dropRank(a) - dropRank(b));
@@ -496,9 +494,9 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
 
   // ── 05
   mark0 = body.length;
-  body.push(...sectionTitle(on.matrix ? no() : '', 'Defect traceability matrix — B / D / A', 'DEFECT TRACEABILITY MATRIX — B / D / A', o.projectName));
+  body.push(...sectionTitle(on.matrix ? no() : '', 'Defect traceability matrix — B / D / A', 'DEFECT TRACEABILITY MATRIX — B / D / A', o.projectName, brk('matrix')));
   body.push(
-    p('Every defect worked during this reporting period, sorted by drop and level within each stage, with its photographic evidence status and remediation progress.', { after: 120 }),
+    ...text('matrix'),
     p(
       [
         t(`${total} `, { bold: true, size: 28 }),
@@ -546,9 +544,9 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   });
   const sum = stageAll.reduce((a, x) => ({ n: a.n + x.n, done: a.done + x.done, wip: a.wip + x.wip }), { n: 0, done: 0, wip: 0 });
   mark0 = body.length;
-  body.push(...sectionTitle(on.overall ? no() : '', 'Overall progress status', 'OVERALL PROGRESS STATUS', o.projectName));
+  body.push(...sectionTitle(on.overall ? no() : '', 'Overall progress status', 'OVERALL PROGRESS STATUS', o.projectName, brk('overall')));
   body.push(
-    p(`Cumulative defect resolution across the stages in this issue (every defect of each stage, not only this period's), as at ${today}.`, { after: 120 }),
+    ...text('overall'),
     table([
       headRow(['STAGE', 'TOTAL', 'RESOLVED', 'IN PROGRESS', 'PROGRESS'], [30, 15, 15, 20, 20]),
       ...stageAll.map(
@@ -591,9 +589,9 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
     cell([p(t(n ? String(n) : '—', { bold }), { align: AlignmentType.RIGHT, after: 0 }), ...(v && !st.noQuantities ? [p(t(`${r2(v)} ${unit}`, { color: GREY, size: 14 }), { align: AlignmentType.RIGHT, after: 0 })] : [])]);
   mark0 = body.length;
   body.push(
-    ...(on.overall ? [p('', { after: 200 })] : []),
-    ...sectionTitle(on.byType ? no() : '', 'Progress by defect type', 'PROGRESS BY DEFECT TYPE', o.projectName, !on.overall),
-    p(`Every defect identified on ${stagesText}, by defect type${st.noQuantities ? '' : ' and quantity'}, and how much of it has been repaired, as at ${today}.`, { after: 120 }),
+    ...(brk('byType') ? [] : [p('', { after: 200 })]),
+    ...sectionTitle(on.byType ? no() : '', 'Progress by defect type', 'PROGRESS BY DEFECT TYPE', o.projectName, brk('byType')),
+    ...text('byType'),
     table([
       headRow(['DEFECT TYPE', 'TOTAL IDENTIFIED', 'IN PROGRESS', 'COMPLETED', 'REMAINING', 'COMPLETED THIS PERIOD', 'PROGRESS'], [24, 13, 12, 12, 12, 15, 12]),
       ...byType.map(
@@ -624,11 +622,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   // ── Free-text sections (only those with text), then the closing note.
   EXTRA_SECTIONS.filter(x => st[x.key].trim()).forEach((x, i) => {
     body.push(...sectionTitle(no(), x.title, x.label, o.projectName, i === 0));
-    st[x.key]
-      .trim()
-      .split(/\n/)
-      .filter(l => l.trim())
-      .forEach(l => body.push(p(/^\s*[-•*]\s+/.test(l) ? `•  ${l.replace(/^\s*[-•*]\s+/, '')}` : l, { after: 100 })));
+    body.push(...lines(st[x.key]));
   });
   body.push(
     p(
