@@ -1516,18 +1516,6 @@ export default function App() {
           onChanged={() => fetchProjects().then(setProjects)}
         />
         <Suspense fallback={null}>
-          {isReportOpen && (
-        <ReportBuilder
-          items={items}
-          projectId={CURRENT_PROJECT}
-          projectName={project?.name || 'Cronulla'}
-          address={project?.address || ''}
-          coverUrl={project?.cover_url || ''}
-          preparedBy={account?.name || getStoredUserName() || ''}
-          onClose={() => setIsReportOpen(false)}
-        />
-      )}
-
       {isUsersOpen && canOpenUsers && account && (
             <UsersPanel
               me={account}
@@ -1927,6 +1915,18 @@ export default function App() {
           onFilterChange={setFilters}
           onClose={() => setIsExportOpen(false)}
           onExport={handleDownloadCsv}
+        />
+      )}
+
+      {isReportOpen && (
+        <ReportBuilder
+          items={items}
+          projectId={CURRENT_PROJECT}
+          projectName={project?.name || 'Cronulla'}
+          address={project?.address || ''}
+          coverUrl={project?.cover_url || ''}
+          preparedBy={account?.name || getStoredUserName() || ''}
+          onClose={() => setIsReportOpen(false)}
         />
       )}
 
