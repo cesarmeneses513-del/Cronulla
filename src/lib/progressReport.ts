@@ -127,11 +127,13 @@ export function buildReportHtml(o: ReportOptions): string {
   const fullyDocumented = included.filter(d => has(d, 'BEFORE') && has(d, 'IN PROGRESS') && has(d, 'COMPLETED')).length;
 
   // Section labels were a running header; the CPR block at the top of every page replaces them.
-  const header = (_section: string) => '';
+  // Section label under the page header, as in the AIMMS reports.
+  const header = (section: string) =>
+    `<div class="run"><span>${esc(section)}</span><span>PROGRESS REPORT · ${esc(o.projectName.toUpperCase())}</span></div>`;
 
   // ── Cover
   let html = `<section class="page cover">
-    <div class="brand"><span class="co">CPR GROUP AUSTRALIA PTY LTD</span><div class="brand-r"><b>CPR Inspection Gallery · Defect &amp; Repair Register</b><span>Inspection, Repair Evidence and Progress Tracking</span></div></div>
+    <div class="brand"><span class="co">CPR GROUP AUSTRALIA PTY LTD</span><div class="brand-r"><img src="${esc(abs(o.logoUrl))}" alt="CPR"/><b class="cn">CPR Group Australia Pty Ltd</b><small>ACN 153 265 475 &nbsp;|&nbsp; ABN 72 153 265 475</small><i class="rule"></i><b>CPR Inspection Gallery · Defect &amp; Repair Register</b><span>Inspection, Repair Evidence and Progress Tracking</span></div></div>
     <div class="cover-head"><h1>PROGRESS<br/>REPORT</h1><div class="period"><small>REPORTING PERIOD</small><div>${esc(periodText)}</div></div></div>
     <h2 class="proj">${esc(o.projectName)}</h2>
     <div class="addr">${esc(o.address)}</div>
@@ -156,6 +158,7 @@ export function buildReportHtml(o: ReportOptions): string {
       <tr><th>ACTIVE STAGE</th><td>${esc(stagesText || '—')}</td></tr>
       <tr><th>REPORTING PERIOD</th><td>${esc(periodText)}</td></tr>
     </table>
+    ${header('DEFECT & REPAIR REGISTER — SUMMARY')}
     <h3><i>02</i> Defect &amp; repair register — summary</h3>
     <p>Data extracted from CPR Inspection Gallery as at ${esc(today)}. This summary covers ${esc(stagesText || 'the stages worked')}.</p>
     <div class="kpis">
@@ -313,6 +316,7 @@ export function buildReportHtml(o: ReportOptions): string {
       .join('')}
     <tr class="tot"><td><b>All stages</b></td><td class="n"><b>${sum.n}</b></td><td class="n"><b>${sum.done}</b></td><td class="n"><b>${sum.wip}</b></td><td><div class="bar sm"><i style="width:${pct(sum.done, sum.n)}%" class="bg-g"></i><i style="width:${pct(sum.wip, sum.n)}%" class="bg-a"></i></div> <b>${pct(sum.done, sum.n)}%</b></td></tr>
     </tbody></table>
+    ${header('PROGRESS BY DEFECT TYPE')}
     <h3><i>07</i> Progress by defect type</h3>
     <p>Every defect identified on ${esc(stagesText)}, by defect type and quantity, and how much of it has been repaired, as at ${esc(today)}.</p>
     <table class="grid"><thead><tr><th>DEFECT TYPE</th><th class="n">TOTAL IDENTIFIED</th><th class="n">IN PROGRESS</th><th class="n">COMPLETED</th><th class="n">REMAINING</th><th class="n">COMPLETED THIS PERIOD</th><th class="n">PROGRESS</th></tr></thead><tbody>
@@ -345,9 +349,9 @@ const PAGINATE = `
 (function(){
   var src=document.getElementById('src'),out=document.getElementById('out'),tpl=document.getElementById('tpl');
   var body,n=0;
-  function newPage(){n++;var pg=tpl.content.firstElementChild.cloneNode(true);pg.querySelector('.pn').textContent=n;out.appendChild(pg);body=pg.querySelector('.pbody');}
+  function newPage(){n++;var pg=tpl.content.firstElementChild.cloneNode(true);pg.querySelector('.pn').textContent=n;if(n===1){pg.querySelector('.ph').remove();pg.querySelector('.pbody').style.paddingTop='12mm';}out.appendChild(pg);body=pg.querySelector('.pbody');}
   function fits(){return body.scrollHeight<=body.clientHeight+1;}
-  function isHead(el){return el&&(/^H[34]$/.test(el.tagName)||el.classList.contains('stage-head'));}
+  function isHead(el){return el&&(/^H[34]$/.test(el.tagName)||el.classList.contains('stage-head')||el.classList.contains('run'));}
   function shell(t){var c=t.cloneNode(false);if(t.tHead)c.appendChild(t.tHead.cloneNode(true));c.appendChild(document.createElement('tbody'));return c;}
   function splitTable(t){
     var rows=[].slice.call(t.tBodies[0].rows),cur=shell(t);body.appendChild(cur);
@@ -404,19 +408,19 @@ const CSS = `
 .ph img{height:36px;margin-bottom:2px}.ph b{font-size:9.5px;color:#111827}.ph small{font-size:7.5px;color:#4b5563}
 .pf{position:relative;padding:3mm 0 8mm;margin-top:3mm;border-top:2px solid;border-image:linear-gradient(90deg,#1e3a8a,#c7d2fe 60%,transparent) 1;color:#1e3a8a;font-weight:700;font-size:8.5px;line-height:1.55}
 .pf div{display:flex;align-items:center;gap:6px}.pf svg{width:10px;height:10px;fill:currentColor}
-.run{display:flex;justify-content:space-between;font-size:8px;letter-spacing:.08em;color:#9ca3af;border-top:1px solid #c7d2fe;padding-top:6px;margin:4px 0 10px}
-h3{font-size:20px;margin:16px 0 8px;display:flex;gap:10px;align-items:baseline}h3 i{font-style:normal;color:#6b7fd7;font-weight:300}
+.run{display:flex;justify-content:space-between;font-size:8px;letter-spacing:.1em;color:#9ca3af;border-top:1px solid #c7d2fe;padding-top:6px;margin:6mm 0 4mm}.pbody>.run:first-child,.pbody>div:first-child>.run:first-child{margin-top:2mm}
+h3{font-size:20px;margin:16px 0 8px;display:flex;gap:10px;align-items:baseline}h3:after{content:'';flex:1;height:1px;background:#e5e7eb;align-self:center;margin-left:8px}h3 i{font-style:normal;color:#6b7fd7;font-weight:300}
 h4{font-size:11px;margin:14px 0 6px;color:#374151;letter-spacing:.02em}
 p{margin:6px 0 10px;color:#374151}.muted{color:#6b7280}.note{font-size:8.5px;color:#6b7280}
 .brand{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111827;padding-bottom:8px}.co{font-size:10px;font-weight:700;letter-spacing:.2em;color:#111827}
-.brand-r{text-align:right;font-size:9px;color:#374151;display:flex;flex-direction:column}.brand-r b{color:#1e3a8a;font-size:10px}
-.cover-head{display:flex;gap:24px;margin:26px 0 8px}.cover-head h1{font-size:34px;line-height:1.05;color:#1e3a8a;margin:0;letter-spacing:.01em}
+.brand-r{text-align:right;font-size:9px;color:#374151;display:flex;flex-direction:column;align-items:flex-end;line-height:1.3}.brand-r img{height:40px;margin-bottom:3px}.brand-r b{color:#1e3a8a;font-size:10.5px}.brand-r b.cn{color:#111827;font-size:10px}.brand-r small{font-size:7.5px;color:#4b5563}.brand-r .rule{display:block;width:260px;height:1px;background:linear-gradient(90deg,transparent,#1e3a8a);margin:4px 0}
+.cover-head{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:30px 0 14px}.cover-head h1{font-size:34px;line-height:1.05;color:#1e3a8a;margin:0;letter-spacing:.01em}
 .period{border-left:3px solid #3b5bdb;padding-left:14px}.period small,.meta small,.kv th{display:block;font-size:8px;letter-spacing:.1em;color:#6b7280;font-weight:600}
-.period div{font-size:14px;margin-top:4px}
+.period div{font-size:17px;margin-top:6px;line-height:1.45}
 .proj{font-size:26px;margin:16px 0 2px}.addr{color:#374151}.scope{color:#1e40af;margin:4px 0 10px}
 .hero{position:relative;border-radius:8px;overflow:hidden;height:95mm}.hero img{width:100%;height:100%;object-fit:cover}
 .hero span{position:absolute;left:12px;bottom:10px;color:#fff;font-weight:700;font-size:10px;letter-spacing:.1em;text-shadow:0 1px 3px #000}
-.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:10px;border-top:1px solid #e5e7eb}.meta div{padding:8px 0;border-bottom:1px solid #e5e7eb;font-size:11px}
+.meta{display:grid;grid-template-columns:repeat(3,1fr);column-gap:16px;margin-top:12px;border-top:1px solid #e5e7eb}.meta div{padding:12px 0 14px;border-bottom:1px solid #e5e7eb;font-size:13.5px}.meta small{margin-bottom:5px}
 .kv{width:100%;border-collapse:collapse}.kv th,.kv td{text-align:left;padding:9px 0;border-bottom:1px solid #e5e7eb}.kv th{width:35%}
 .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}.kpis.four{grid-template-columns:repeat(4,1fr)}
 .k{background:#f3f4f6;border-top:3px solid #9ca3af;padding:8px 10px}.k small{display:block;font-size:8px;letter-spacing:.1em;color:#6b7280}
