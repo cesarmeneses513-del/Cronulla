@@ -126,12 +126,12 @@ export function buildReportHtml(o: ReportOptions): string {
   const typesWorked = [...new Set(included.map(d => titleCase(d.defect)))];
   const fullyDocumented = included.filter(d => has(d, 'BEFORE') && has(d, 'IN PROGRESS') && has(d, 'COMPLETED')).length;
 
-  const header = (section: string) =>
-    `<div class="run"><span>${esc(section)}</span><span>PROGRESS REPORT · ${esc(o.projectName.toUpperCase())}</span></div>`;
+  // Section labels were a running header; the CPR block at the top of every page replaces them.
+  const header = (_section: string) => '';
 
   // ── Cover
   let html = `<section class="page cover">
-    <div class="brand"><img src="${esc(abs(o.logoUrl))}" alt="CPR"/><div class="brand-r"><b>CPR Group Australia Pty Ltd</b><span>Façade Upgrade Specialists</span></div></div>
+    <div class="brand"><span class="co">CPR GROUP AUSTRALIA PTY LTD</span><div class="brand-r"><b>CPR Inspection Gallery · Defect &amp; Repair Register</b><span>Inspection, Repair Evidence and Progress Tracking</span></div></div>
     <div class="cover-head"><h1>PROGRESS<br/>REPORT</h1><div class="period"><small>REPORTING PERIOD</small><div>${esc(periodText)}</div></div></div>
     <h2 class="proj">${esc(o.projectName)}</h2>
     <div class="addr">${esc(o.address)}</div>
@@ -328,26 +328,38 @@ export function buildReportHtml(o: ReportOptions): string {
   </section>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Progress Report ${esc(o.reportNumber)} – ${esc(o.projectName)}</title><style>${CSS}</style></head>
-<body>${html}
-<footer class="foot"><b>CPR Group Australia Pty Ltd</b> · ACN 153 265 475 · 1800 FACADE (322 233) · info@facadeupgrades.com.au · www.cprfacadeupgrades.com.au</footer>
+<body><table class="layout">
+<thead><tr><td><div class="ph"><img src="${esc(abs(o.logoUrl))}" alt="CPR"/><b>CPR Group Australia Pty Ltd</b><small>ACN 153 265 475 &nbsp;|&nbsp; ABN 72 153 265 475</small></div></td></tr></thead>
+<tfoot><tr><td><div class="pf">
+<div><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>1800 FACADE (322 233)</div>
+<div><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 6l9 7 9-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>info@facadeupgrades.com.au</div>
+<div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18" fill="none" stroke="currentColor" stroke-width="2"/></svg>www.cprfacadeupgrades.com.au</div>
+<div><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>98 Victoria Rd, North Parramatta NSW 2151</div>
+</div></td></tr></tfoot>
+<tbody><tr><td class="body">${html}</td></tr></tbody></table>
 <script>if(window.parent===window)window.addEventListener('load',()=>setTimeout(()=>window.print(),600));</script></body></html>`;
 }
 
 const CSS = `
-@page{size:A4;margin:14mm 12mm 16mm}
+@page{size:A4;margin:0}
 *{box-sizing:border-box}body{margin:0;font:11px/1.45 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#111827;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.page{page-break-after:always;padding:2px 2px 8px}.page:last-of-type{page-break-after:auto}
+.page{padding:2px 2px 8px}.page+.page{break-before:page}
+table.layout{width:100%;border-collapse:collapse}table.layout>thead>tr>td,table.layout>tfoot>tr>td{padding:0 12mm}table.layout>tbody>tr>td.body{padding:0 12mm}
+.ph{display:flex;flex-direction:column;align-items:flex-end;padding:9mm 0 2mm;border-bottom:1px solid #1e3a8a;margin-bottom:4mm;line-height:1.25}
+.ph img{height:36px;margin-bottom:2px}.ph b{font-size:9.5px;color:#111827}.ph small{font-size:7.5px;color:#4b5563}
+.pf{padding:3mm 0 8mm;margin-top:3mm;border-top:2px solid;border-image:linear-gradient(90deg,#1e3a8a,#c7d2fe 60%,transparent) 1;color:#1e3a8a;font-weight:700;font-size:8.5px;line-height:1.55}
+.pf div{display:flex;align-items:center;gap:6px}.pf svg{width:10px;height:10px;fill:currentColor}
 .run{display:flex;justify-content:space-between;font-size:8px;letter-spacing:.08em;color:#9ca3af;border-top:1px solid #c7d2fe;padding-top:6px;margin:4px 0 10px}
 h3{font-size:20px;margin:16px 0 8px;display:flex;gap:10px;align-items:baseline}h3 i{font-style:normal;color:#6b7fd7;font-weight:300}
 h4{font-size:11px;margin:14px 0 6px;color:#374151;letter-spacing:.02em}
 p{margin:6px 0 10px;color:#374151}.muted{color:#6b7280}.note{font-size:8.5px;color:#6b7280}
-.brand{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #111827;padding-bottom:8px}
-.brand img{height:42px}.brand-r{text-align:right;font-size:9px;color:#374151;display:flex;flex-direction:column}
+.brand{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111827;padding-bottom:8px}.co{font-size:10px;font-weight:700;letter-spacing:.2em;color:#111827}
+.brand-r{text-align:right;font-size:9px;color:#374151;display:flex;flex-direction:column}.brand-r b{color:#1e3a8a;font-size:10px}
 .cover-head{display:flex;gap:24px;margin:26px 0 8px}.cover-head h1{font-size:34px;line-height:1.05;color:#1e3a8a;margin:0;letter-spacing:.01em}
 .period{border-left:3px solid #3b5bdb;padding-left:14px}.period small,.meta small,.kv th{display:block;font-size:8px;letter-spacing:.1em;color:#6b7280;font-weight:600}
 .period div{font-size:14px;margin-top:4px}
 .proj{font-size:26px;margin:16px 0 2px}.addr{color:#374151}.scope{color:#1e40af;margin:4px 0 10px}
-.hero{position:relative;border-radius:8px;overflow:hidden;height:118mm}.hero img{width:100%;height:100%;object-fit:cover}
+.hero{position:relative;border-radius:8px;overflow:hidden;height:95mm}.hero img{width:100%;height:100%;object-fit:cover}
 .hero span{position:absolute;left:12px;bottom:10px;color:#fff;font-weight:700;font-size:10px;letter-spacing:.1em;text-shadow:0 1px 3px #000}
 .meta{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:10px;border-top:1px solid #e5e7eb}.meta div{padding:8px 0;border-bottom:1px solid #e5e7eb;font-size:11px}
 .kv{width:100%;border-collapse:collapse}.kv th,.kv td{text-align:left;padding:9px 0;border-bottom:1px solid #e5e7eb}.kv th{width:35%}
@@ -377,6 +389,5 @@ table.evidence{width:100%;border-collapse:collapse}.evidence th{background:#1118
 .evidence tr{page-break-inside:avoid}figure{margin:0 0 5px}figure img{width:100%;height:30mm;object-fit:cover;border-radius:5px;display:block}
 figcaption{font-size:7.5px;color:#6b7280;margin-top:1px}.new{display:inline-block;background:#3b5bdb;color:#fff;font-size:6.5px;padding:1px 6px;border-radius:7px;margin-top:2px;letter-spacing:.06em}
 .empty{height:30mm;border-radius:5px;background:#f3f4f6;color:#9ca3af;font-size:7.5px;display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.06em}
-.foot{position:fixed;bottom:0;left:0;right:0;font-size:7.5px;color:#1e3a8a;border-top:1px solid #c7d2fe;padding-top:3px;background:#fff}
-@media screen{body{background:#e5e7eb}.page{background:#fff;width:210mm;margin:12px auto;padding:14mm 12mm 18mm;box-shadow:0 2px 10px rgba(0,0,0,.15)}.foot{position:static;width:210mm;margin:0 auto 20px;padding:6px 12mm}}
+@media screen{body{background:#e5e7eb}table.layout{background:#fff;width:210mm;margin:12px auto;box-shadow:0 2px 10px rgba(0,0,0,.15)}.page+.page{border-top:1px dashed #d1d5db;margin-top:10mm;padding-top:6mm}}
 `;
