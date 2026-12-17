@@ -17,6 +17,7 @@ import { canonicalPerson } from './lib/people';
 import { useNewVersion } from './lib/useNewVersion';
 import { usePullToRefresh, PULL_TRIGGER } from './lib/usePullToRefresh';
 import { WhatsNew } from './components/WhatsNew';
+import { NotificationsBell } from './components/NotificationsBell';
 import { ReportBuilder } from './components/ReportBuilder';
 import { setUploadedStageImages } from './data/stageImages';
 import { setProjectGrid } from './lib/projectGrid';
@@ -1715,6 +1716,16 @@ export default function App() {
         reloading={reloading}
         projectName={project && project.id !== DEFAULT_PROJECT ? project.name : undefined}
         onOpenProjects={projects && projects.length > 1 ? () => openProject(null) : undefined}
+        bell={
+          effectiveRole && effectiveRole !== 'client' ? (
+            <NotificationsBell
+              items={items}
+              me={account?.name || getStoredUserName()}
+              userId={account?.id || null}
+              onOpenDefect={handleOpenDefectFromHistory}
+            />
+          ) : undefined
+        }
         onShowMyWork={(step: WorkStep) => {
           // Only those defects: the other filters are cleared so the count matches the profile.
           setFilters({

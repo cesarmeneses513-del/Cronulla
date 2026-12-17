@@ -46,6 +46,8 @@ interface HeaderProps {
   projectName?: string;
   // Several projects visible: back to the list.
   onOpenProjects?: () => void;
+  // The notifications bell (missing: not shown).
+  bell?: React.ReactNode;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -76,6 +78,7 @@ export const Header: React.FC<HeaderProps> = ({
   onShowMyWork,
   projectName,
   onOpenProjects,
+  bell,
 }) => {
   const { t } = useI18n();
   const [showProfile, setShowProfile] = useState(false);
@@ -204,6 +207,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Zone 3: Primary Actions */}
         <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto sm:flex-wrap">
+          {bell}
 
           {onOpenHistoryAllowed && (
           <button
