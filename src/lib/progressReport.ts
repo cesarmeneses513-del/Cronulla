@@ -79,7 +79,22 @@ export interface ReportSettings {
   texts: Partial<Record<SectionKey, string>>;
   // Whether a section starts on a new page (missing: as usual, see DEFAULT_BREAKS).
   breaks: Partial<Record<SectionKey, boolean>>;
+  // The order of sections 01–07 (missing: the usual one).
+  order?: SectionKey[];
 }
+// The sections in the order chosen (any missing one goes at the end, in its usual place).
+export const orderOf = (s?: Partial<ReportSettings>): SectionKey[] => {
+  const chosen = (s?.order || []).filter((k, i, a) => SECTION_KEYS.includes(k) && a.indexOf(k) === i);
+  return [...chosen, ...SECTION_KEYS.filter(k => !chosen.includes(k))];
+};
+// Each section's number in the report (only those in it, in the chosen order).
+export const numbersOf = (s: ReportSettings): Partial<Record<SectionKey, string>> => {
+  const out: Partial<Record<SectionKey, string>> = {};
+  orderOf(s)
+    .filter(k => s.sections[k])
+    .forEach((k, i) => (out[k] = String(i + 1).padStart(2, '0')));
+  return out;
+};
 export const DEFAULT_BREAKS: Record<SectionKey, boolean> = {
   overview: true,
   summary: false,
@@ -233,17 +248,19 @@ export function buildReportHtml(o: ReportOptions): string {
   const st = fullSettings(o.settings);
   const on = st.sections;
   // Sections are numbered in the order they appear (a section left out doesn't leave a gap).
-  let secNo = 0;
+  const order = orderOf(st);
+  const nums = numbersOf(st);
+  // The free-text sections are numbered after the others.
+  let secNo = Object.keys(nums).length;
   const no = () => String(++secNo).padStart(2, '0');
   const auto = autoTexts(o);
   const paras = (s: string) => textLines(s).map(l => (l.bullet ? `<p class="li">• ${esc(l.text)}</p>` : `<p>${esc(l.text)}</p>`)).join('');
   const text = (k: SectionKey) => paras(sectionText(o, auto, k));
   // Each section is its own block; one that doesn't start a page carries on under the one before.
   // (The first one after the cover always starts its own page.)
-  let started = false;
+  const firstOn = order.find(k => on[k]);
   const open = (k: SectionKey, extra = '') => {
-    const cont = started && !startsPage(o, k);
-    started = true;
+    const cont = k !== firstOn && !startsPage(o, k);
     return `<section class="page${extra}${cont ? ' cont' : ''}">`;
   };
 
@@ -271,16 +288,25 @@ export function buildReportHtml(o: ReportOptions): string {
   </section>`;
 
   // ── 01 overview + 02 summary
+  // Each section is made apart, then they are put together in the chosen order.
+  const cover = html;
+  html = '';
+  const parts: Partial<Record<SectionKey, string>> = {};
+  const take = (k: SectionKey) => {
+    parts[k] = html;
+    html = '';
+  };
   if (on.overview) html += `${open('overview')}${header('PROJECT OVERVIEW')}
-    <h3><i>${no()}</i> Project overview</h3>${text('overview')}
+    <h3><i>${nums.overview}</i> Project overview</h3>${text('overview')}
     <table class="kv">
       <tr><th>PROJECT</th><td>${esc(o.projectName)} – Façade Remediation</td></tr>
       <tr><th>LOCATION</th><td>${esc(o.address || '—')}</td></tr>
       <tr><th>ACTIVE STAGE</th><td>${esc(stagesText || '—')}</td></tr>
       <tr><th>REPORTING PERIOD</th><td>${esc(periodText)}</td></tr>
     </table></section>`;
+  take('overview');
   if (on.summary) html += `${open('summary')}${header('DEFECT & REPAIR REGISTER — SUMMARY')}
-    <h3><i>${no()}</i> Defect &amp; repair register — summary</h3>
+    <h3><i>${nums.summary}</i> Defect &amp; repair register — summary</h3>
     ${text('summary')}
     <div class="kpis">
       <div class="k blue"><small>TOTAL DEFECTS</small><b>${total}</b><span>Included in this issue</span></div>
@@ -295,6 +321,8 @@ export function buildReportHtml(o: ReportOptions): string {
       <div class="legend"><span><em class="dot g"></em>Completed ${completed}</span><span><em class="dot a"></em>In progress ${inProgress}</span><span><em class="dot n"></em>Pending ${pending}</span><span class="r">This period: <b>${total}</b> worked · <b>${completedThis}</b> completed</span></div>
     </div></section>`;
 
+  take('summary');
+
   // ── 03 work completed
   const perStage = stages.map(s => {
     const list = included.filter(d => d.orientation === s);
@@ -304,7 +332,7 @@ export function buildReportHtml(o: ReportOptions): string {
   });
   const main = [...perStage].sort((a, b) => b.list.length - a.list.length)[0];
   if (on.work) html += `${open('work')}${header('WORK COMPLETED THIS PERIOD')}
-    <h3><i>${no()}</i> Work completed this period</h3>
+    <h3><i>${nums.work}</i> Work completed this period</h3>
     ${text('work')}
     <h4>Summary of stages worked this period</h4>
     <table class="grid"><thead><tr><th>STAGE</th><th>WORKS CARRIED OUT THIS PERIOD</th><th class="n">DEFECTS WORKED</th><th>STATUS</th></tr></thead><tbody>
@@ -318,7 +346,8 @@ export function buildReportHtml(o: ReportOptions): string {
   </section>`;
 
   // ── 04 stage by stage
-  const stagesNo = on.stages ? no() : '';
+  take('work');
+  const stagesNo = nums.stages || '';
   if (on.stages) html += `${open('stages', ' intro')}${header('STAGE-BY-STAGE PROGRESS')}
     <h3><i>${stagesNo}</i> Stage-by-stage progress</h3>
     ${text('stages')}`;
@@ -379,8 +408,9 @@ export function buildReportHtml(o: ReportOptions): string {
   if (on.stages) html += `</section>`;
 
   // ── 05 traceability
+  take('stages');
   if (on.matrix) html += `${open('matrix')}${header('DEFECT TRACEABILITY MATRIX — B / D / A')}
-    <h3><i>${no()}</i> Defect traceability matrix — B / D / A</h3>
+    <h3><i>${nums.matrix}</i> Defect traceability matrix — B / D / A</h3>
     ${text('matrix')}
     <div class="kpis four"><div class="k blue"><b>${total}</b><small>TOTAL</small></div><div class="k green"><b>${completed}</b><small>COMPLETED</small></div><div class="k amber"><b>${inProgress}</b><small>IN PROGRESS</small></div><div class="k grey"><b>${pending}</b><small>NOT STARTED</small></div></div>
     <table class="grid"><thead><tr><th>DEFECT</th><th>LOCATION</th><th>DEFECT TYPE</th><th class="c">B</th><th class="c">D</th><th class="c">A</th><th>STATUS</th></tr></thead><tbody>
@@ -422,8 +452,9 @@ export function buildReportHtml(o: ReportOptions): string {
   });
   const qty = (v: number, unit: string) => (v && !st.noQuantities ? `<br/><span class="muted">${Math.round(v * 100) / 100} ${unit}</span>` : '');
   if (st.noQuantities) byType.forEach(r => (r.p = pct(r.done, r.n)));
+  take('matrix');
   if (on.overall) html += `${open('overall')}${header('OVERALL PROGRESS STATUS')}
-    <h3><i>${no()}</i> Overall progress status</h3>
+    <h3><i>${nums.overall}</i> Overall progress status</h3>
     ${text('overall')}
     <table class="grid"><thead><tr><th>STAGE</th><th class="n">TOTAL</th><th class="n">RESOLVED</th><th class="n">IN PROGRESS</th><th>PROGRESS</th></tr></thead><tbody>
     ${stageAll
@@ -434,8 +465,9 @@ export function buildReportHtml(o: ReportOptions): string {
       .join('')}
     <tr class="tot"><td><b>All stages</b></td><td class="n"><b>${sum.n}</b></td><td class="n"><b>${sum.done}</b></td><td class="n"><b>${sum.wip}</b></td><td><div class="bar sm"><i style="width:${pct(sum.done, sum.n)}%" class="bg-g"></i><i style="width:${pct(sum.wip, sum.n)}%" class="bg-a"></i></div> <b>${pct(sum.done, sum.n)}%</b></td></tr>
     </tbody></table></section>`;
+  take('overall');
   if (on.byType) html += `${open('byType')}${header('PROGRESS BY DEFECT TYPE')}
-    <h3><i>${no()}</i> Progress by defect type</h3>
+    <h3><i>${nums.byType}</i> Progress by defect type</h3>
     ${text('byType')}
     <table class="grid"><thead><tr><th>DEFECT TYPE</th><th class="n">TOTAL IDENTIFIED</th><th class="n">IN PROGRESS</th><th class="n">COMPLETED</th><th class="n">REMAINING</th><th class="n">COMPLETED THIS PERIOD</th><th class="n">PROGRESS</th></tr></thead><tbody>
     ${byType
@@ -446,6 +478,8 @@ export function buildReportHtml(o: ReportOptions): string {
       .join('')}
     </tbody></table>
     <p class="note">In progress = During photograph on file, no After yet. Completed = After photograph on file. Progress = share completed${st.noQuantities ? ' of the number of defects' : ' — of the quantity where the type is measured, otherwise of the number of defects'}.</p></section>`;
+  take('byType');
+  html = cover + order.map(k => parts[k] || '').join('');
   const closing = `<p class="note">This report has been prepared by CPR Group Australia Pty Ltd using data from the CPR Inspection Gallery. All defect records, repair evidence and inspection data referenced herein are stored and accessible in the system.</p>`;
 
   // ── Free-text sections (only those with text); the closing note goes at the very end.

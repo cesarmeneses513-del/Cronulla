@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, PenLine } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, ArrowUp, ArrowDown } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import {
@@ -12,6 +12,8 @@ import {
   buildReportHtml,
   byLocation,
   fullSettings,
+  numbersOf,
+  orderOf,
   workedIn,
 } from '../lib/progressReport';
 import { SavedReport, updateReport } from '../lib/progressReports';
@@ -110,6 +112,17 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
     setSettings({ breaks });
   };
   const [openText, setOpenText] = useState<SectionKey | null>(null);
+  // Sections 01–07 in the chosen order; moving one swaps it with its neighbour.
+  const order = orderOf(settings);
+  const nums = numbersOf(settings);
+  const move = (k: SectionKey, by: -1 | 1) => {
+    const o = [...order];
+    const i = o.indexOf(k);
+    const j = i + by;
+    if (j < 0 || j >= o.length) return;
+    [o[i], o[j]] = [o[j], o[i]];
+    setSettings({ order: o });
+  };
 
   // ── Saving: a moment after the last change (and when leaving).
   const [save, setSave] = useState<'saved' | 'saving' | 'error' | 'missing'>('saved');
@@ -161,9 +174,6 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
   const options = () => build(period, included, r, settings);
   const auto = useMemo(() => autoTexts(options()), [period, included, settings.noQuantities]); // eslint-disable-line react-hooks/exhaustive-deps
   const [html, setHtml] = useState(() => buildReportHtml(options()));
-  // Touch-ups by hand on the preview itself (not saved: for a last change before printing).
-  const [hand, setHand] = useState(false);
-  const [frameKey, setFrameKey] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
   const scroll = useRef(0);
   const [loading, setLoading] = useState(true);
@@ -173,7 +183,6 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
       firstPreview.current = false;
       return;
     }
-    if (hand) return;
     const h = setTimeout(() => {
       const next = buildReportHtml(options());
       if (next === html) return;
@@ -183,31 +192,12 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
     }, 450);
     return () => clearTimeout(h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, included, settings, r.client, r.prepared_by, r.reviewed_by, r.number, hand]);
-  const editable = (on: boolean) => {
-    const d = frame.current?.contentDocument;
-    if (d) d.designMode = on ? 'on' : 'off';
-  };
-  const startHand = () => {
-    setHand(true);
-    setTab('preview');
-    editable(true);
-  };
-  const endHand = () => {
-    if (!window.confirm(t('¿Terminar el retoque? Los cambios hechos a mano se descartan.'))) return;
-    setHand(false);
-    scroll.current = frame.current?.contentWindow?.scrollY ?? scroll.current;
-    setLoading(true);
-    setHtml(buildReportHtml(options()));
-    setFrameKey(k => k + 1);
-  };
-  // PDF: with touch-ups, the preview as it is now; otherwise the report made again.
-  const pdf = () => (hand ? frame.current?.contentWindow?.print() : onPdf(buildReportHtml(options())));
+  }, [period, included, settings, r.client, r.prepared_by, r.reviewed_by, r.number]);
+  const pdf = () => onPdf(buildReportHtml(options()));
   const onFrameLoad = () => {
     setLoading(false);
     const w = frame.current?.contentWindow;
     if (w) w.scrollTo(0, scroll.current);
-    if (hand) editable(true);
   };
 
   // ── Period
@@ -453,17 +443,36 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                 </label>
               </div>
             </div>
-            {SECTIONS.map((s, i) => {
+            {order.map((key, i) => {
+              const s = SECTIONS.find(x => x.key === key)!;
               const on = settings.sections[s.key];
               return (
                 <div key={s.key} className="px-3 py-2.5 border-b border-slate-100 last:border-b-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-light text-indigo-500 w-5">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="flex flex-col -my-1">
+                      <button
+                        onClick={() => move(s.key, -1)}
+                        disabled={i === 0}
+                        title={t('Mover arriba')}
+                        className="p-0.5 text-slate-400 hover:text-slate-900 disabled:opacity-25 disabled:hover:text-slate-400"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => move(s.key, 1)}
+                        disabled={i === order.length - 1}
+                        title={t('Mover abajo')}
+                        className="p-0.5 text-slate-400 hover:text-slate-900 disabled:opacity-25 disabled:hover:text-slate-400"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                    <span className="text-xs font-light text-indigo-500 w-5">{nums[s.key] || '—'}</span>
                     <span className={`flex-1 text-xs font-medium ${on ? 'text-slate-900' : 'text-slate-400'}`}>{s.title}</span>
                     <Switch on={on} onChange={v => setSection(s.key, v)} label={t('En el PDF')} />
                   </div>
                   {on && (
-                    <div className="ml-7 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="ml-12 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button
                         onClick={() => setOpenText(k => (k === s.key ? null : s.key))}
                         className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
@@ -482,7 +491,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                     </div>
                   )}
                   {on && openText === s.key && (
-                    <div className="ml-7 mt-1.5">
+                    <div className="ml-12 mt-1.5">
                       <textarea
                         value={settings.texts[s.key] ?? auto[s.key]}
                         onChange={e => setText(s.key, e.target.value)}
@@ -499,7 +508,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                     </div>
                   )}
                   {s.key === 'stages' && (
-                    <div className="ml-7 mt-1">
+                    <div className="ml-12 mt-1">
                       <button onClick={() => setPicking(p => !p)} className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline">
                         {picking ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                         {t('{a} de {b} defectos', { a: included.length, b: candidates.length })}
@@ -563,30 +572,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
 
         {/* Live preview */}
         <div className={`${tab === 'preview' ? 'block' : 'hidden'} md:block relative min-h-0 bg-slate-200`}>
-          <iframe key={frameKey} ref={frame} srcDoc={html} onLoad={onFrameLoad} title="preview" className="absolute inset-0 w-full h-full" />
-          <div className="absolute top-3 left-3 right-3 flex flex-wrap items-start gap-2 pointer-events-none">
-            {hand ? (
-              <div className="pointer-events-auto flex flex-wrap items-center gap-2 px-3 py-2 text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg shadow">
-                <PenLine className="w-3.5 h-3.5" />
-                <span>{t('Retoque a mano: toca el informe y escribe. No se guarda: descarga el PDF antes de salir.')}</span>
-                <button onClick={pdf} className="px-2 py-0.5 font-semibold text-white bg-slate-900 rounded">
-                  PDF
-                </button>
-                <button onClick={endHand} className="px-2 py-0.5 font-semibold border border-amber-300 rounded hover:bg-amber-100">
-                  {t('Terminar')}
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={startHand}
-                disabled={loading}
-                className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white/95 border border-slate-200 rounded-full shadow hover:bg-white disabled:opacity-50"
-              >
-                <PenLine className="w-3 h-3" />
-                {t('Retocar a mano')}
-              </button>
-            )}
-          </div>
+          <iframe ref={frame} srcDoc={html} onLoad={onFrameLoad} title="preview" className="absolute inset-0 w-full h-full" />
           {loading && (
             <div className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-slate-600 bg-white/90 rounded-full shadow">
               <Loader2 className="w-3 h-3 animate-spin" />

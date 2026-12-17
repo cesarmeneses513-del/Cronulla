@@ -23,6 +23,8 @@ import {
   ReportOptions,
   abs,
   fullSettings,
+  numbersOf,
+  orderOf,
   autoTexts,
   sectionText,
   startsPage,
@@ -156,17 +158,22 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   const main = [...perStage].sort((a, b) => b.list.length - a.list.length)[0];
   const st = fullSettings(o.settings);
   const on = st.sections;
-  let secNo = 0;
+  const order = orderOf(st);
+  const nums = numbersOf(st);
+  let secNo = Object.keys(nums).length;
   const no = () => String(++secNo).padStart(2, '0');
   const auto = autoTexts(o);
   const lines = (s: string, after = 100) => textLines(s).map(l => p(l.bullet ? `•  ${l.text}` : l.text, { after }));
   const text = (k: SectionKey) => lines(sectionText(o, auto, k), 120);
   // The first section shown after the cover always starts its own page.
-  const firstOn = (['overview', 'summary', 'work', 'stages', 'matrix', 'overall', 'byType'] as SectionKey[]).find(k => on[k]);
+  const firstOn = order.find(k => on[k]);
   const brk = (k: SectionKey) => k === firstOn || startsPage(o, k);
   // A section left out: what it added to the body is dropped again.
-  const keepFrom = (start: number, keep: boolean) => {
-    if (!keep) body.length = start;
+  // Each section is made apart (dropped when left out), then put together in the chosen order.
+  const parts: Partial<Record<SectionKey, (Paragraph | Table)[]>> = {};
+  const keepFrom = (start: number, k: SectionKey) => {
+    const made = body.splice(start);
+    if (on[k]) parts[k] = made;
   };
   // The newest two of a phase (this period's first), as in the PDF.
   const pick = (d: DefectItem, ph: PhotoPhase) =>
@@ -289,7 +296,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
 
   // ── 01 + 02
   let mark0 = body.length;
-  body.push(...sectionTitle(on.overview ? no() : '', 'Project overview', 'PROJECT OVERVIEW', o.projectName, brk('overview')), ...text('overview'));
+  body.push(...sectionTitle(nums.overview || '', 'Project overview', 'PROJECT OVERVIEW', o.projectName, brk('overview')), ...text('overview'));
   const kv = (k: string, v: string) => new TableRow({ children: [cell(k, { color: GREY, size: 15, bold: true, width: 35 }), cell(v, { width: 65 })] });
   body.push(
     table([
@@ -299,9 +306,9 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
       kv('REPORTING PERIOD', periodText),
     ])
   );
-  keepFrom(mark0, on.overview);
+  keepFrom(mark0, 'overview');
   mark0 = body.length;
-  body.push(...sectionTitle(on.summary ? no() : '', 'Defect & repair register — summary', 'DEFECT & REPAIR REGISTER — SUMMARY', o.projectName, brk('summary')), ...text('summary'));
+  body.push(...sectionTitle(nums.summary || '', 'Defect & repair register — summary', 'DEFECT & REPAIR REGISTER — SUMMARY', o.projectName, brk('summary')), ...text('summary'));
   const nB = included.filter(d => has(d, 'BEFORE')).length;
   const nD = included.filter(d => has(d, 'IN PROGRESS')).length;
   const nA = included.filter(d => has(d, 'COMPLETED')).length;
@@ -336,11 +343,11 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
     p(t(`Completed ${completed} · In progress ${inProgress} · Pending ${pending}    This period: ${total} worked · ${completedThis} completed`, { color: '374151', size: 17 }))
   );
 
-  keepFrom(mark0, on.summary);
+  keepFrom(mark0, 'summary');
 
   // ── 03
   mark0 = body.length;
-  body.push(...sectionTitle(on.work ? no() : '', 'Work completed this period', 'WORK COMPLETED THIS PERIOD', o.projectName, brk('work')));
+  body.push(...sectionTitle(nums.work || '', 'Work completed this period', 'WORK COMPLETED THIS PERIOD', o.projectName, brk('work')));
   body.push(
     ...text('work'),
     p(t('Summary of stages worked this period', { bold: true, size: 20 }), { after: 80 }),
@@ -360,11 +367,11 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
     ])
   );
 
-  keepFrom(mark0, on.work);
+  keepFrom(mark0, 'work');
 
   // ── 04
   mark0 = body.length;
-  const stagesNo = on.stages ? no() : '';
+  const stagesNo = nums.stages || '';
   body.push(...sectionTitle(stagesNo, 'Stage-by-stage progress', 'STAGE-BY-STAGE PROGRESS', o.projectName, brk('stages')), ...text('stages'));
   perStage.forEach((x, si) => {
     const list = x.list;
@@ -490,11 +497,11 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
     );
   });
 
-  keepFrom(mark0, on.stages);
+  keepFrom(mark0, 'stages');
 
   // ── 05
   mark0 = body.length;
-  body.push(...sectionTitle(on.matrix ? no() : '', 'Defect traceability matrix — B / D / A', 'DEFECT TRACEABILITY MATRIX — B / D / A', o.projectName, brk('matrix')));
+  body.push(...sectionTitle(nums.matrix || '', 'Defect traceability matrix — B / D / A', 'DEFECT TRACEABILITY MATRIX — B / D / A', o.projectName, brk('matrix')));
   body.push(
     ...text('matrix'),
     p(
@@ -535,7 +542,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
     })
   );
 
-  keepFrom(mark0, on.matrix);
+  keepFrom(mark0, 'matrix');
 
   // ── 06 + 07
   const stageAll = stages.map(s => {
@@ -544,7 +551,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   });
   const sum = stageAll.reduce((a, x) => ({ n: a.n + x.n, done: a.done + x.done, wip: a.wip + x.wip }), { n: 0, done: 0, wip: 0 });
   mark0 = body.length;
-  body.push(...sectionTitle(on.overall ? no() : '', 'Overall progress status', 'OVERALL PROGRESS STATUS', o.projectName, brk('overall')));
+  body.push(...sectionTitle(nums.overall || '', 'Overall progress status', 'OVERALL PROGRESS STATUS', o.projectName, brk('overall')));
   body.push(
     ...text('overall'),
     table([
@@ -572,7 +579,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
       }),
     ])
   );
-  keepFrom(mark0, on.overall);
+  keepFrom(mark0, 'overall');
   const scope = all.filter(d => stages.includes(d.orientation));
   const r2 = (v: number) => Math.round(v * 100) / 100;
   const byType = [...new Set(scope.map(d => d.defect))].sort().map(ty => {
@@ -590,7 +597,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   mark0 = body.length;
   body.push(
     ...(brk('byType') ? [] : [p('', { after: 200 })]),
-    ...sectionTitle(on.byType ? no() : '', 'Progress by defect type', 'PROGRESS BY DEFECT TYPE', o.projectName, brk('byType')),
+    ...sectionTitle(nums.byType || '', 'Progress by defect type', 'PROGRESS BY DEFECT TYPE', o.projectName, brk('byType')),
     ...text('byType'),
     table([
       headRow(['DEFECT TYPE', 'TOTAL IDENTIFIED', 'IN PROGRESS', 'COMPLETED', 'REMAINING', 'COMPLETED THIS PERIOD', 'PROGRESS'], [24, 13, 12, 12, 12, 15, 12]),
@@ -617,9 +624,10 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
       { before: 120 }
     )
   );
-  keepFrom(mark0, on.byType);
+  keepFrom(mark0, 'byType');
 
   // ── Free-text sections (only those with text), then the closing note.
+  order.forEach(k => body.push(...(parts[k] || [])));
   EXTRA_SECTIONS.filter(x => st[x.key].trim()).forEach((x, i) => {
     body.push(...sectionTitle(no(), x.title, x.label, o.projectName, i === 0));
     body.push(...lines(st[x.key]));
