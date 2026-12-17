@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import { CustomSection } from '../lib/progressReport';
 import { uploadPhoto } from '../lib/supabase';
 import { useDragReorder } from '../lib/useDragReorder';
+import { RichTextarea } from './RichTextarea';
 
 // The points added by hand at the end of a report: each with a title, a text, and if wanted a
 // table and photos.
@@ -122,13 +123,7 @@ const Point: React.FC<{
         </button>
       </div>
       <div className="ml-11">
-        <textarea
-          value={c.text}
-          onChange={e => onChange({ ...c, text: e.target.value })}
-          rows={3}
-          placeholder={t('Texto. Una línea que empieza con "- " sale como viñeta.')}
-          className={`${field} resize-y`}
-        />
+        <RichTextarea value={c.text} onChange={text => onChange({ ...c, text })} rows={4} placeholder={t('Texto')} />
         {c.table && <TableEditor rows={c.table} onChange={table => onChange({ ...c, table })} />}
         {(c.photos?.length || uploading > 0) && (
           <div className="mt-2 grid grid-cols-3 gap-1.5">

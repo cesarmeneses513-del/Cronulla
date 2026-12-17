@@ -290,13 +290,62 @@ export const sectionText = (o: ReportOptions, auto: Record<SectionKey, string>, 
 };
 export const startsPage = (o: ReportOptions, k: SectionKey) => o.settings?.breaks?.[k] ?? DEFAULT_BREAKS[k];
 
-// Text split in lines: an empty line or a new line starts a paragraph, "- " a bullet.
-export const textLines = (s: string) =>
-  s
-    .trim()
+// Text split in lines: each line a paragraph; "- " (or •, ●, ▪… as pasted from Word) a bullet,
+// "1. " / "a) " a numbered item. Inside a line, **bold** and *italic*.
+export interface TextLine {
+  kind: 'p' | 'ul' | 'ol';
+  text: string;
+  // A numbered item's own label ("1.", "a)").
+  label?: string;
+}
+const BULLET = /^\s*[-•●▪◦○■□–*]\s+/;
+const NUMBER = /^\s*((?:\d{1,3}|[a-zA-Z])[.)])\s+/;
+// Text copied from a PDF breaks every line: a line that starts in lower case (or with a number
+// that isn't a list item) carries on the line before it.
+const carriesOn = (l: string) => /^\s*([a-z]|\d+(?![.)]\s))/.test(l);
+export const textLines = (s: string): TextLine[] => {
+  const out: TextLine[] = [];
+  s.trim()
     .split(/\n/)
     .filter(l => l.trim())
-    .map(l => (/^\s*[-•*]\s+/.test(l) ? { bullet: true, text: l.replace(/^\s*[-•*]\s+/, '') } : { bullet: false, text: l.trim() }));
+    .forEach(l => {
+      if (BULLET.test(l)) return out.push({ kind: 'ul', text: l.replace(BULLET, '').trim() });
+      const n = l.match(NUMBER);
+      if (n) return out.push({ kind: 'ol', text: l.slice(n[0].length).trim(), label: n[1] });
+      const prev = out[out.length - 1];
+      if (prev && carriesOn(l)) prev.text += ' ' + l.trim();
+      else out.push({ kind: 'p', text: l.trim() });
+    });
+  return out;
+};
+// **bold** and *italic* inside a line, as pieces.
+export const inlinePieces = (s: string): { text: string; bold?: boolean; italic?: boolean }[] => {
+  const out: { text: string; bold?: boolean; italic?: boolean }[] = [];
+  const re = /\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(s))) {
+    if (m.index > last) out.push({ text: s.slice(last, m.index) });
+    out.push(m[1] !== undefined ? { text: m[1], bold: true } : { text: m[2], italic: true });
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) out.push({ text: s.slice(last) });
+  return out;
+};
+const richHtml = (s: string) =>
+  inlinePieces(s)
+    .map(x => (x.bold ? `<b>${esc(x.text)}</b>` : x.italic ? `<i>${esc(x.text)}</i>` : esc(x.text)))
+    .join('');
+// Each line its own block (so a long list can carry on to the next page); list items hang
+// their text past the bullet, like Word.
+export const textHtml = (s: string) =>
+  textLines(s)
+    .map(l =>
+      l.kind === 'p'
+        ? `<p>${richHtml(l.text)}</p>`
+        : `<p class="li"><span class="bu">${l.kind === 'ul' ? '•' : esc(l.label)}</span><span>${richHtml(l.text)}</span></p>`
+    )
+    .join('');
 
 export function buildReportHtml(o: ReportOptions): string {
   const { period, included, all, types } = o;
@@ -329,7 +378,7 @@ export function buildReportHtml(o: ReportOptions): string {
   let secNo = Object.keys(nums).length;
   const no = () => String(++secNo).padStart(2, '0');
   const auto = autoTexts(o);
-  const paras = (s: string) => textLines(s).map(l => (l.bullet ? `<p class="li">• ${esc(l.text)}</p>` : `<p>${esc(l.text)}</p>`)).join('');
+  const paras = textHtml;
   const text = (k: SectionKey) => paras(sectionText(o, auto, k));
   // Each section is its own block; one that doesn't start a page carries on under the one before.
   // (The first one after the cover always starts its own page.)
@@ -670,7 +719,7 @@ const CSS = `
 .run{display:flex;justify-content:space-between;font-size:8px;letter-spacing:.1em;color:#9ca3af;border-top:1px solid #c7d2fe;padding-top:6px;margin:6mm 0 4mm}.pbody>.run:first-child,.pbody>div:first-child>.run:first-child{margin-top:2mm}
 h3{font-size:20px;margin:16px 0 8px;display:flex;gap:10px;align-items:baseline}h3:after{content:'';flex:1;height:1px;background:#e5e7eb;align-self:center;margin-left:8px}h3 i{font-style:normal;color:#6b7fd7;font-weight:300}
 h4{font-size:11px;margin:14px 0 6px;color:#374151;letter-spacing:.02em}
-p{margin:6px 0 10px;color:#374151}p.li{margin:3px 0 3px 10px}
+p{margin:6px 0 10px;color:#374151}p.li{display:flex;gap:7px;margin:3px 0 3px 10px}p.li .bu{flex:0 0 auto;min-width:9px}p+p.li{margin-top:2px}
 .ts1 p:not(.note),.ts1 .grid td,.ts1 .kv td{font-size:12.5px}.ts1 .evidence td.who{font-size:11px}.ts1 h3{font-size:22px}
 .ts2 p:not(.note),.ts2 .grid td,.ts2 .kv td{font-size:14px}.ts2 .evidence td.who{font-size:12.5px}.ts2 h3{font-size:24px}.muted{color:#6b7280}.note{font-size:8.5px;color:#6b7280}
 .brand{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111827;padding-bottom:8px}.co{font-size:10px;font-weight:700;letter-spacing:.2em;color:#111827}

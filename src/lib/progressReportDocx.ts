@@ -10,6 +10,7 @@ import {
   PageNumber,
   Paragraph,
   ShadingType,
+  TabStopType,
   Table,
   TableCell,
   TableRow,
@@ -32,6 +33,7 @@ import {
   sectionText,
   startsPage,
   textLines,
+  inlinePieces,
   type SectionKey,
   byLocation,
   dropRank,
@@ -167,7 +169,19 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   let secNo = Object.keys(nums).length;
   const no = () => String(++secNo).padStart(2, '0');
   const auto = autoTexts(o);
-  const lines = (s: string, after = 100) => textLines(s).map(l => p(l.bullet ? `•  ${l.text}` : l.text, { after }));
+  // Bold / italic pieces, and list items hanging past their bullet or number.
+  const rich = (s: string) => inlinePieces(s).map(x => t(x.text, { bold: x.bold, italics: x.italic }));
+  const lines = (s: string, after = 100) =>
+    textLines(s).map(l =>
+      l.kind === 'p'
+        ? new Paragraph({ children: rich(l.text), spacing: { after } })
+        : new Paragraph({
+            children: [t(`${l.kind === 'ul' ? '•' : l.label}\t`), ...rich(l.text)],
+            indent: { left: 500, hanging: 300 },
+            tabStops: [{ type: TabStopType.LEFT, position: 500 }],
+            spacing: { after: 60 },
+          })
+    );
   const text = (k: SectionKey) => lines(sectionText(o, auto, k), 120);
   // The first section shown after the cover always starts its own page.
   const firstOn = order.find(k => on[k]);

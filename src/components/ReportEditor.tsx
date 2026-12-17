@@ -23,6 +23,7 @@ import {
 } from '../lib/progressReport';
 import { SavedReport, updateReport } from '../lib/progressReports';
 import { ReportCustomPoints } from './ReportCustomPoints';
+import { RichTextarea } from './RichTextarea';
 import { useDragReorder } from '../lib/useDragReorder';
 
 // A report open in the editor: the settings on the left, the report as it will come out on the
@@ -528,12 +529,11 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                   )}
                   {on && openText === s.key && (
                     <div className="ml-11 mt-1.5">
-                      <textarea
+                      <RichTextarea
                         value={settings.texts[s.key] ?? auto[s.key]}
-                        onChange={e => setText(s.key, e.target.value)}
+                        onChange={v => setText(s.key, v)}
                         rows={s.key === 'work' ? 7 : 3}
                         placeholder={t('Sin texto: escribe uno si quieres.')}
-                        className={`${field} resize-y`}
                       />
                       {settings.texts[s.key] !== undefined && (
                         <button onClick={() => setText(s.key, undefined)} className="mt-1 inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-900">
