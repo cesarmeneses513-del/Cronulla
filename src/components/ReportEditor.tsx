@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, ArrowUp, ArrowDown } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import {
@@ -18,6 +18,7 @@ import {
 } from '../lib/progressReport';
 import { SavedReport, updateReport } from '../lib/progressReports';
 import { ReportCustomPoints } from './ReportCustomPoints';
+import { useDragReorder } from '../lib/useDragReorder';
 
 // A report open in the editor: the settings on the left, the report as it will come out on the
 // right. Every change is saved by itself.
@@ -116,14 +117,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
   // Sections 01–07 in the chosen order; moving one swaps it with its neighbour.
   const order = orderOf(settings);
   const nums = numbersOf(settings);
-  const move = (k: SectionKey, by: -1 | 1) => {
-    const o = [...order];
-    const i = o.indexOf(k);
-    const j = i + by;
-    if (j < 0 || j >= o.length) return;
-    [o[i], o[j]] = [o[j], o[i]];
-    setSettings({ order: o });
-  };
+  const drag = useDragReorder(order, o => setSettings({ order: o }), 'sections');
 
   // ── Saving: a moment after the last change (and when leaving).
   const [save, setSave] = useState<'saved' | 'saving' | 'error' | 'missing'>('saved');
@@ -448,32 +442,21 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
               const s = SECTIONS.find(x => x.key === key)!;
               const on = settings.sections[s.key];
               return (
-                <div key={s.key} className="px-3 py-2.5 border-b border-slate-100 last:border-b-0">
+                <div
+                  key={s.key}
+                  {...drag.rowProps(i)}
+                  className={`px-3 py-2.5 border-b border-slate-100 last:border-b-0 transition-colors ${drag.dragging === i ? 'bg-blue-50' : ''}`}
+                >
                   <div className="flex items-center gap-2">
-                    <span className="flex flex-col -my-1">
-                      <button
-                        onClick={() => move(s.key, -1)}
-                        disabled={i === 0}
-                        title={t('Mover arriba')}
-                        className="p-0.5 text-slate-400 hover:text-slate-900 disabled:opacity-25 disabled:hover:text-slate-400"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => move(s.key, 1)}
-                        disabled={i === order.length - 1}
-                        title={t('Mover abajo')}
-                        className="p-0.5 text-slate-400 hover:text-slate-900 disabled:opacity-25 disabled:hover:text-slate-400"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
+                    <span {...drag.handleProps(i)} title={t('Arrastra para mover')} className="p-1 -m-1 text-slate-400 hover:text-slate-700 select-none">
+                      <Menu className="w-4 h-4" />
                     </span>
                     <span className="text-xs font-light text-indigo-500 w-5">{nums[s.key] || '—'}</span>
                     <span className={`flex-1 text-xs font-medium ${on ? 'text-slate-900' : 'text-slate-400'}`}>{s.title}</span>
                     <Switch on={on} onChange={v => setSection(s.key, v)} label={t('En el PDF')} />
                   </div>
                   {on && (
-                    <div className="ml-12 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="ml-11 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button
                         onClick={() => setOpenText(k => (k === s.key ? null : s.key))}
                         className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
@@ -492,7 +475,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                     </div>
                   )}
                   {on && openText === s.key && (
-                    <div className="ml-12 mt-1.5">
+                    <div className="ml-11 mt-1.5">
                       <textarea
                         value={settings.texts[s.key] ?? auto[s.key]}
                         onChange={e => setText(s.key, e.target.value)}
@@ -509,7 +492,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                     </div>
                   )}
                   {s.key === 'stages' && (
-                    <div className="ml-12 mt-1">
+                    <div className="ml-11 mt-1">
                       <button onClick={() => setPicking(p => !p)} className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline">
                         {picking ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                         {t('{a} de {b} defectos', { a: included.length, b: candidates.length })}

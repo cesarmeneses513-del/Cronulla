@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ImagePlus, Loader2, Plus, Table2, Trash2, X } from 'lucide-react';
+import { ImagePlus, Loader2, Menu, Plus, Table2, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { CustomSection } from '../lib/progressReport';
 import { uploadPhoto } from '../lib/supabase';
+import { useDragReorder } from '../lib/useDragReorder';
 
 // The points added by hand at the end of a report: each with a title, a text, and if wanted a
 // table and photos.
@@ -76,12 +77,12 @@ const TableEditor: React.FC<{ rows: string[][]; onChange: (rows: string[][] | un
 const Point: React.FC<{
   c: CustomSection;
   number: string;
-  first: boolean;
-  last: boolean;
+  handle: React.HTMLAttributes<HTMLSpanElement>;
+  row: Record<string, unknown>;
+  active: boolean;
   onChange: (c: CustomSection) => void;
-  onMove: (by: -1 | 1) => void;
   onRemove: () => void;
-}> = ({ c, number, first, last, onChange, onMove, onRemove }) => {
+}> = ({ c, number, handle, row, active, onChange, onRemove }) => {
   const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
@@ -105,15 +106,10 @@ const Point: React.FC<{
   };
   const btn = 'inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50';
   return (
-    <div className="px-3 py-3 border-t border-slate-100">
+    <div {...row} className={`px-3 py-3 border-t border-slate-100 transition-colors ${active ? 'bg-blue-50' : ''}`}>
       <div className="flex items-center gap-2 mb-2">
-        <span className="flex flex-col -my-1">
-          <button onClick={() => onMove(-1)} disabled={first} title={t('Mover arriba')} className="p-0.5 text-slate-400 hover:text-slate-900 disabled:opacity-25">
-            <ArrowUp className="w-3.5 h-3.5" />
-          </button>
-          <button onClick={() => onMove(1)} disabled={last} title={t('Mover abajo')} className="p-0.5 text-slate-400 hover:text-slate-900 disabled:opacity-25">
-            <ArrowDown className="w-3.5 h-3.5" />
-          </button>
+        <span {...handle} title={t('Arrastra para mover')} className="p-1 -m-1 text-slate-400 hover:text-slate-700 select-none">
+          <Menu className="w-4 h-4" />
         </span>
         <span className="text-xs font-light text-indigo-500 w-5">{number}</span>
         <input value={c.title} onChange={e => onChange({ ...c, title: e.target.value })} placeholder={t('Título')} className={`${field} font-semibold`} />
@@ -125,7 +121,7 @@ const Point: React.FC<{
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
-      <div className="ml-12">
+      <div className="ml-11">
         <textarea
           value={c.text}
           onChange={e => onChange({ ...c, text: e.target.value })}
@@ -200,13 +196,7 @@ export const ReportCustomPoints: React.FC<{ points: CustomSection[]; firstNumber
   const latest = useRef(points);
   latest.current = points;
   const update = (id: string, c: CustomSection) => onChange(latest.current.map(x => (x.id === id ? c : x)));
-  const move = (i: number, by: -1 | 1) => {
-    const p = [...points];
-    const j = i + by;
-    if (j < 0 || j >= p.length) return;
-    [p[i], p[j]] = [p[j], p[i]];
-    onChange(p);
-  };
+  const drag = useDragReorder(points, onChange, 'points');
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
       <div className="px-3 pt-3 pb-2">
@@ -217,10 +207,10 @@ export const ReportCustomPoints: React.FC<{ points: CustomSection[]; firstNumber
           key={c.id}
           c={c}
           number={String(firstNumber + i).padStart(2, '0')}
-          first={i === 0}
-          last={i === points.length - 1}
+          handle={drag.handleProps(i)}
+          row={drag.rowProps(i)}
+          active={drag.dragging === i}
           onChange={x => update(c.id, x)}
-          onMove={by => move(i, by)}
           onRemove={() => onChange(points.filter(x => x.id !== c.id))}
         />
       ))}
