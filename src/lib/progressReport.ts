@@ -64,7 +64,47 @@ export interface ReportOptions {
   stageImage: (stage: string) => string | null;
   // What the report editor changed (all sections, normal text, quantities shown when missing).
   settings?: Partial<ReportSettings>;
+  // The report's date (a final report: when it was frozen).
+  asOf?: Date;
 }
+
+// A final report keeps the data as it was when it was closed, so it always comes out the same:
+// its defects in full, and of the rest of their stages only what the totals use.
+export interface ReportSnapshot {
+  at: string;
+  included: DefectItem[];
+  all: DefectItem[];
+  types: DefectType[];
+}
+export const makeSnapshot = (included: DefectItem[], all: DefectItem[], types: DefectType[]): ReportSnapshot => {
+  const stages = new Set(included.map(d => d.orientation));
+  const ids = new Set(included.map(d => d.id));
+  return {
+    at: new Date().toISOString(),
+    included,
+    all: all
+      .filter(d => stages.has(d.orientation))
+      .map(d =>
+        ids.has(d.id)
+          ? d
+          : ({
+              id: d.id,
+              rowNo: d.rowNo,
+              orientation: d.orientation,
+              drop: d.drop,
+              level: d.level,
+              defect: d.defect,
+              status: d.status,
+              dateCompleted: d.dateCompleted,
+              baseM: d.baseM,
+              heightM: d.heightM,
+              linearMeters: d.linearMeters,
+              quantity: d.quantity,
+            } as DefectItem)
+      ),
+    types,
+  };
+};
 
 export type SectionKey = 'overview' | 'summary' | 'work' | 'stages' | 'matrix' | 'overall' | 'byType';
 export const SECTION_KEYS: SectionKey[] = ['overview', 'summary', 'work', 'stages', 'matrix', 'overall', 'byType'];
@@ -210,7 +250,7 @@ export const measureOf = (d: DefectItem, types: DefectType[]) => {
 export function autoTexts(o: ReportOptions): Record<SectionKey, string> {
   const { period, included } = o;
   const st = fullSettings(o.settings);
-  const today = fmtDate(new Date());
+  const today = fmtDate(o.asOf || new Date());
   const stages = [...new Set(included.map(d => d.orientation))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const stagesText = stages.map(titleCase).join(' and ');
   const has = (d: DefectItem, ph: PhotoPhase) => photosOf(d, ph).length > 0;
@@ -261,7 +301,7 @@ export const textLines = (s: string) =>
 export function buildReportHtml(o: ReportOptions): string {
   const { period, included, all, types } = o;
   const periodText = `${fmtDate(period.from)} – ${fmtDate(period.to)}`;
-  const today = fmtDate(new Date());
+  const today = fmtDate(o.asOf || new Date());
   const stages = [...new Set(included.map(d => d.orientation))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const stagesText = stages.map(titleCase).join(' and ');
   const has = (d: DefectItem, ph: PhotoPhase) => photosOf(d, ph).length > 0;

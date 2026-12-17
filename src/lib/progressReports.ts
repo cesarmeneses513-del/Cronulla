@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import type { ReportSettings } from './progressReport';
+import type { ReportSettings, ReportSnapshot } from './progressReport';
 
 // The progress reports made for a building (supabase/progress-reports.sql).
 export interface SavedReport {
@@ -16,6 +16,9 @@ export interface SavedReport {
   // supabase/progress-reports-editor.sql (missing until it is run).
   settings?: Partial<ReportSettings>;
   status?: 'draft' | 'final';
+  // A final report's frozen data (supabase/progress-reports-final.sql). Not read with the list:
+  // fetchSnapshot when it is opened.
+  snapshot?: ReportSnapshot | null;
   created_at: string;
   updated_at: string;
 }
@@ -25,7 +28,7 @@ export async function fetchReports(projectId: string): Promise<SavedReport[] | n
   if (!supabase) return null;
   const { data, error } = await supabase
     .from('progress_reports')
-    .select('*')
+    .select('id,project_id,number,period_from,period_to,defect_ids,client,prepared_by,reviewed_by,hidden,settings,status,created_at,updated_at')
     .eq('project_id', projectId)
     .order('number', { ascending: false });
   return error ? null : (data as SavedReport[]);
@@ -55,7 +58,14 @@ export async function updateReport(
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', id);
   if (!error) return 'ok';
-  return /settings|status/.test(error.message || '') ? 'missing' : 'error';
+  return /settings|status|snapshot/.test(error.message || '') ? 'missing' : 'error';
+}
+
+// A final report's frozen data (null: none, or it can't be read).
+export async function fetchSnapshot(id: number): Promise<ReportSnapshot | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from('progress_reports').select('snapshot').eq('id', id).single();
+  return error ? null : ((data as { snapshot: ReportSnapshot | null }).snapshot ?? null);
 }
 
 export async function setReportHidden(id: number, hidden: boolean): Promise<boolean> {

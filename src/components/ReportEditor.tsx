@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu, Lock } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import {
@@ -12,6 +12,7 @@ import {
   buildReportHtml,
   byLocation,
   fullSettings,
+  makeSnapshot,
   STAGE_PARTS,
   stagePartsOf,
   MATRIX_PARTS,
@@ -172,7 +173,12 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
   };
 
   // ── Live preview (rebuilt a moment after the last change, keeping the scroll position).
-  const options = () => build(period, included, r, settings);
+  // A final report uses the data frozen when it was closed (and that day's date).
+  const frozen = r.status === 'final' ? r.snapshot || null : null;
+  const options = () => {
+    const o = build(period, frozen ? frozen.included : included, r, settings);
+    return frozen ? { ...o, all: frozen.all, types: frozen.types?.length ? frozen.types : o.types, asOf: new Date(frozen.at) } : o;
+  };
   const auto = useMemo(() => autoTexts(options()), [period, included, settings.noQuantities]); // eslint-disable-line react-hooks/exhaustive-deps
   const [html, setHtml] = useState(() => buildReportHtml(options()));
   const frame = useRef<HTMLIFrameElement>(null);
@@ -193,7 +199,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
     }, 450);
     return () => clearTimeout(h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, included, settings, r.client, r.prepared_by, r.reviewed_by, r.number]);
+  }, [period, included, settings, r.client, r.prepared_by, r.reviewed_by, r.number, frozen]);
   const pdf = () => onPdf(buildReportHtml(options()));
   const onFrameLoad = () => {
     setLoading(false);
@@ -235,6 +241,31 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
     </button>
   );
   const final = r.status === 'final';
+  // Final: the data of this moment is frozen in the report. Back to draft: it follows the app again.
+  const [freezing, setFreezing] = useState(false);
+  const toggleFinal = async () => {
+    if (freezing) return;
+    const toFinal = !final;
+    if (
+      !window.confirm(
+        toFinal
+          ? t('¿Marcar como Final? El informe queda congelado con los datos de hoy y ya no cambia.')
+          : t('¿Volver a Borrador? El informe vuelve a tomar los datos actuales de la app.')
+      )
+    )
+      return;
+    const o = build(period, included, r, settings);
+    const snapshot = toFinal ? makeSnapshot(included, o.all, o.types) : null;
+    setFreezing(true);
+    await flush();
+    const res = await updateReport(r.id, { status: toFinal ? 'final' : 'draft', snapshot });
+    setFreezing(false);
+    if (res !== 'ok') {
+      window.alert(res === 'missing' ? t('Falta ejecutar en Supabase el SQL progress-reports-final.sql.') : t('No se pudo guardar el informe.'));
+      return;
+    }
+    setR(x => ({ ...x, status: toFinal ? 'final' : 'draft', snapshot }));
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100 flex flex-col">
@@ -249,10 +280,12 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
           </p>
           <p className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
             <button
-              onClick={() => patch({ status: final ? 'draft' : 'final' })}
+              onClick={toggleFinal}
+              disabled={freezing}
               title={t('Cambiar estado')}
-              className={`px-1.5 py-px rounded font-semibold ${final ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}
+              className={`inline-flex items-center gap-1 px-1.5 py-px rounded font-semibold ${final ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}
             >
+              {freezing ? <Loader2 className="w-3 h-3 animate-spin" /> : final ? <Lock className="w-3 h-3" /> : null}
               {final ? t('Final') : t('Borrador')}
             </button>
             {r.prepared_by && <span className="truncate">{r.prepared_by}</span>}
@@ -319,7 +352,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                 </button>
                 <div className="my-1 border-t border-slate-100" />
                 <label className="w-full flex items-center gap-2 px-3 py-2 hover:bg-slate-50 cursor-pointer">
-                  <input type="checkbox" checked={settings.noQuantities} onChange={e => setSettings({ noQuantities: e.target.checked })} />
+                  <input type="checkbox" checked={settings.noQuantities} disabled={final} onChange={e => setSettings({ noQuantities: e.target.checked })} />
                   {t('Dejar fuera las cantidades')}
                 </label>
                 <div className="my-1 border-t border-slate-100" />
@@ -367,6 +400,19 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
       <div className="flex-1 min-h-0 grid md:grid-cols-[380px_1fr]">
         {/* Settings */}
         <div className={`${tab === 'edit' ? 'block' : 'hidden'} md:block min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3 border-r border-slate-200`}>
+          {final && (
+            <div className="flex gap-2 rounded-xl border border-green-200 bg-green-50 px-3 py-2.5 text-[11px] text-green-900">
+              <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                {frozen
+                  ? t('Informe final: congelado con los datos del {d}. Siempre sale igual. Para cambiarlo, pásalo a Borrador (arriba).', {
+                      d: new Date(frozen.at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }),
+                    })
+                  : t('Informe final sin datos congelados: pásalo a Borrador y otra vez a Final para congelarlo.')}
+              </span>
+            </div>
+          )}
+          <fieldset disabled={final} className={`min-w-0 space-y-3 ${final ? 'opacity-60 pointer-events-none select-none' : ''}`}>
           <div className={`${card} p-3`}>
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -565,6 +611,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
             firstNumber={Object.keys(nums).length + 1}
             onChange={custom => setSettings({ custom })}
           />
+          </fieldset>
         </div>
 
         {/* Live preview */}

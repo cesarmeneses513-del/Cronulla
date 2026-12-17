@@ -5,7 +5,7 @@ import { DefectItem } from '../types/inspection';
 import { useDefectTypes } from '../lib/defectTypes';
 import { stageImageFor } from '../data/stageImages';
 import { ReportOptions, ReportPeriod, ReportSettings, buildReportHtml, byLocation, workedIn } from '../lib/progressReport';
-import { SavedReport, deleteReport, fetchReports, saveReport, setReportHidden } from '../lib/progressReports';
+import { SavedReport, deleteReport, fetchReports, fetchSnapshot, saveReport, setReportHidden } from '../lib/progressReports';
 import { ReportEditor, periodOf, shortRange } from './ReportEditor';
 
 // Data → Progress report: the reports already made for the building (open again, hide), and a new
@@ -227,7 +227,11 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
     const ids = new Set(r.defect_ids || []);
     return (ids.size ? items.filter(d => ids.has(d.id)) : items.filter(d => workedIn(d, p))).sort(byLocation);
   };
-  const openEditor = (r: SavedReport) => setEditing(r.defect_ids?.length ? r : { ...r, defect_ids: listOf(r).map(d => d.id) });
+  const openEditor = async (r: SavedReport) => {
+    const base = r.defect_ids?.length ? r : { ...r, defect_ids: listOf(r).map(d => d.id) };
+    // A final report opens with its frozen data.
+    setEditing(r.status === 'final' ? { ...base, snapshot: await fetchSnapshot(r.id) } : base);
+  };
 
   const toggleHidden = (r: SavedReport) =>
     setReportHidden(r.id, !r.hidden).then(ok => {

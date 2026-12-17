@@ -140,7 +140,7 @@ const sectionTitle = (n: string, title: string, label: string, projectName: stri
 export async function buildReportDocx(o: ReportOptions, onProgress: (done: number, total: number) => void = () => {}): Promise<Blob> {
   const { period, included, all, types } = o;
   const periodText = `${fmtDate(period.from)} – ${fmtDate(period.to)}`;
-  const today = fmtDate(new Date());
+  const today = fmtDate(o.asOf || new Date());
   const stages = [...new Set(included.map(d => d.orientation))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const stagesText = stages.map(titleCase).join(' and ');
   const has = (d: DefectItem, ph: PhotoPhase) => photosOf(d, ph).length > 0;
