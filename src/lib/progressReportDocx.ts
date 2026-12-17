@@ -27,6 +27,7 @@ import {
   numbersOf,
   orderOf,
   autoTexts,
+  stagePartsOf,
   sectionText,
   startsPage,
   textLines,
@@ -159,6 +160,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   const main = [...perStage].sort((a, b) => b.list.length - a.list.length)[0];
   const st = fullSettings(o.settings);
   const on = st.sections;
+  const sp = stagePartsOf(st);
   const order = orderOf(st);
   const nums = numbersOf(st);
   let secNo = Object.keys(nums).length;
@@ -191,8 +193,8 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   const urls = [
     logoUrl,
     coverUrl,
-    ...(on.stages ? stages.map(fcrsUrl) : []),
-    ...(on.stages ? included : []).flatMap(d => (['BEFORE', 'IN PROGRESS', 'COMPLETED'] as PhotoPhase[]).flatMap(ph => pick(d, ph).map(photoUrl))),
+    ...(on.stages && sp.drawing ? stages.map(fcrsUrl) : []),
+    ...(on.stages && sp.photos ? included : []).flatMap(d => (['BEFORE', 'IN PROGRESS', 'COMPLETED'] as PhotoPhase[]).flatMap(ph => pick(d, ph).map(photoUrl))),
     ...customOf(st).flatMap(c => (c.photos || []).map(u => img(u, 640))),
   ].filter(Boolean);
   const pics = await loadPics(urls, onProgress);
@@ -403,9 +405,10 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
     );
     const f = fcrsUrl(x.s);
     const fcrs = f ? picture(f, 640, 420) : null;
-    if (fcrs) body.push(p(fcrs, { align: AlignmentType.CENTER, after: 40 }), p(t(`Façade reference drawing — ${titleCase(x.s)}`, { color: GREY, size: 14 }), { align: AlignmentType.CENTER, after: 160 }));
-    // Drop × level grid with the numbered defects.
+    if (fcrs && sp.drawing) body.push(p(fcrs, { align: AlignmentType.CENTER, after: 40 }), p(t(`Façade reference drawing — ${titleCase(x.s)}`, { color: GREY, size: 14 }), { align: AlignmentType.CENTER, after: 160 }));
+    // Drop × level grid with the numbered defects, the defects table, the photos' heading.
     body.push(
+      ...[
       new Table({
         width: { size: PAGE_W, type: WidthType.DXA },
         borders: { top: thin, bottom: thin, left: thin, right: thin, insideHorizontal: thin, insideVertical: thin },
@@ -457,7 +460,8 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
             })
         ),
       ]),
-      p(t(`Photographic evidence — ${titleCase(x.s)}`, { bold: true, size: 20 }), { before: 240, after: 80 })
+      p(t(`Photographic evidence — ${titleCase(x.s)}`, { bold: true, size: 20 }), { before: 240, after: 80 }),
+      ].filter((_, k) => [sp.grid, sp.grid, sp.table, sp.photos][k])
     );
     const evidence = (d: DefectItem, ph: PhotoPhase) => {
       const ps = pick(d, ph);
@@ -471,7 +475,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
         ];
       });
     };
-    body.push(
+    if (sp.photos) body.push(
       table([
         headRow(['DEFECT', 'BEFORE', 'DURING', 'AFTER'], [19, 27, 27, 27], '111827', 'FFFFFF'),
         ...list.map(

@@ -81,9 +81,19 @@ export interface ReportSettings {
   breaks: Partial<Record<SectionKey, boolean>>;
   // The order of sections 01–07 (missing: the usual one).
   order?: SectionKey[];
+  // What section 04 shows for each stage (missing: everything).
+  stageParts?: Partial<Record<StagePart, boolean>>;
   // Points added by hand at the end (title, text, a table, photos).
   custom?: CustomSection[];
 }
+export type StagePart = 'drawing' | 'grid' | 'table' | 'photos';
+export const STAGE_PARTS: StagePart[] = ['drawing', 'grid', 'table', 'photos'];
+export const stagePartsOf = (s?: Partial<ReportSettings>): Record<StagePart, boolean> => ({
+  drawing: s?.stageParts?.drawing ?? true,
+  grid: s?.stageParts?.grid ?? true,
+  table: s?.stageParts?.table ?? true,
+  photos: s?.stageParts?.photos ?? true,
+});
 export interface CustomSection {
   id: string;
   title: string;
@@ -365,6 +375,7 @@ export function buildReportHtml(o: ReportOptions): string {
   // ── 04 stage by stage
   take('work');
   const stagesNo = nums.stages || '';
+  const sp = stagePartsOf(st);
   if (on.stages) html += `${open('stages', ' intro')}${header('STAGE-BY-STAGE PROGRESS')}
     <h3><i>${stagesNo}</i> Stage-by-stage progress</h3>
     ${text('stages')}`;
@@ -376,8 +387,8 @@ export function buildReportHtml(o: ReportOptions): string {
     const numOf = new Map(list.map((d, i) => [d.id, i + 1]));
     html += `<div class="stage-head"><small>${Number(stagesNo)}.${si + 1} · STAGE</small><h3>${esc(titleCase(x.s))}</h3>
       <span><b>${list.length}</b> defects worked · Drops D${esc(drops[0])}–D${esc(drops[drops.length - 1])} · L${esc(levels[levels.length - 1])}–L${esc(levels[0])}</span></div>
-      ${fcrs ? `<div class="fcrs"><img src="${esc(img(fcrs, 1400))}"/><small>Façade reference drawing — ${esc(titleCase(x.s))}</small></div>` : ''}
-      <table class="matrix"><thead><tr><th>Level / Drop</th>${drops.map(d => `<th>D${esc(d)}</th>`).join('')}</tr></thead><tbody>
+      ${fcrs && sp.drawing ? `<div class="fcrs"><img src="${esc(img(fcrs, 1400))}"/><small>Façade reference drawing — ${esc(titleCase(x.s))}</small></div>` : ''}
+      ${sp.grid ? `<table class="matrix"><thead><tr><th>Level / Drop</th>${drops.map(d => `<th>D${esc(d)}</th>`).join('')}</tr></thead><tbody>
       ${levels
         .map(
           l =>
@@ -392,16 +403,16 @@ export function buildReportHtml(o: ReportOptions): string {
         )
         .join('')}
       </tbody></table>
-      <div class="legend small"><span><em class="dot g"></em>Completed</span><span><em class="dot a"></em>In progress</span><span><em class="dot n"></em>Not started</span></div>
-      <table class="grid"><thead><tr><th>#</th><th>DEFECT</th><th>LOCATION</th><th>DEFECT TYPE</th><th class="c">BEFORE</th><th class="c">DURING</th><th class="c">AFTER</th><th>STATUS</th></tr></thead><tbody>
+      <div class="legend small"><span><em class="dot g"></em>Completed</span><span><em class="dot a"></em>In progress</span><span><em class="dot n"></em>Not started</span></div>` : ''}
+      ${sp.table ? `<table class="grid"><thead><tr><th>#</th><th>DEFECT</th><th>LOCATION</th><th>DEFECT TYPE</th><th class="c">BEFORE</th><th class="c">DURING</th><th class="c">AFTER</th><th>STATUS</th></tr></thead><tbody>
       ${list
         .map(
           (d, i) =>
             `<tr><td><span class="mk ${d.status === 'COMPLETED' ? 'ok' : d.status === 'IN PROGRESS' ? 'wip' : 'todo'}">${i + 1}</span></td><td><b>#${esc(d.rowNo)}</b></td><td>${esc(loc(d))}</td><td>${esc(titleCase(d.defect))}</td><td class="c">${tick(has(d, 'BEFORE'))}</td><td class="c">${tick(has(d, 'IN PROGRESS'))}</td><td class="c">${tick(has(d, 'COMPLETED'))}</td><td>${pill(d)}</td></tr>`
         )
         .join('')}
-      </tbody></table>
-      <h4>Photographic evidence — ${esc(titleCase(x.s))}</h4>
+      </tbody></table>` : ''}
+      ${sp.photos ? `<h4>Photographic evidence — ${esc(titleCase(x.s))}</h4>
       <table class="evidence"><thead><tr><th>DEFECT</th><th>BEFORE</th><th>DURING</th><th>AFTER</th></tr></thead><tbody>
       ${list
         .map((d, i) => {
@@ -420,7 +431,7 @@ export function buildReportHtml(o: ReportOptions): string {
           return `<tr><td class="who"><span class="mk ${d.status === 'COMPLETED' ? 'ok' : d.status === 'IN PROGRESS' ? 'wip' : 'todo'}">${i + 1}</span> <b>#${esc(d.rowNo)}</b><br/>${esc(loc(d))}<br/><span class="muted">${esc(titleCase(d.defect))}</span><br/>${pill(d)}</td><td>${cell('BEFORE')}</td><td>${cell('IN PROGRESS')}</td><td>${cell('COMPLETED')}</td></tr>`;
         })
         .join('')}
-      </tbody></table>`;
+      </tbody></table>` : ''}`;
   });
   if (on.stages) html += `</section>`;
 

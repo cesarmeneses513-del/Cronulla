@@ -12,6 +12,8 @@ import {
   buildReportHtml,
   byLocation,
   fullSettings,
+  STAGE_PARTS,
+  stagePartsOf,
   numbersOf,
   orderOf,
   workedIn,
@@ -86,6 +88,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
   const { t } = useI18n();
   const [r, setR] = useState<SavedReport>(report);
   const settings = useMemo(() => fullSettings(r.settings), [r.settings]);
+  const stageParts = stagePartsOf(settings);
   const period = useMemo(() => periodOf(r.period_from, r.period_to), [r.period_from, r.period_to]);
   const ids = useMemo(() => new Set(r.defect_ids || []), [r.defect_ids]);
   const included = useMemo(() => items.filter(d => ids.has(d.id)).sort(byLocation), [items, ids]);
@@ -489,6 +492,24 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                           {t('Volver al texto automático')}
                         </button>
                       )}
+                    </div>
+                  )}
+                  {s.key === 'stages' && on && (
+                    <div className="ml-11 mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg bg-slate-50 px-2.5 py-2">
+                      {STAGE_PARTS.map(part => (
+                        <div key={part} className="flex items-center justify-between gap-2">
+                          <span className={`text-[11px] ${stageParts[part] ? 'text-slate-700' : 'text-slate-400'}`}>
+                            {part === 'drawing'
+                              ? t('Dibujo de fachada')
+                              : part === 'grid'
+                                ? t('Grilla drop / nivel')
+                                : part === 'table'
+                                  ? t('Tabla de defectos')
+                                  : t('Evidencia fotográfica')}
+                          </span>
+                          <Switch on={stageParts[part]} onChange={v => setSettings({ stageParts: { ...stageParts, [part]: v } })} />
+                        </div>
+                      ))}
                     </div>
                   )}
                   {s.key === 'stages' && (
