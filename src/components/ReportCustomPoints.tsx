@@ -1,0 +1,238 @@
+import React, { useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ImagePlus, Loader2, Plus, Table2, Trash2, X } from 'lucide-react';
+import { useI18n } from '../i18n';
+import { CustomSection } from '../lib/progressReport';
+import { uploadPhoto } from '../lib/supabase';
+
+// The points added by hand at the end of a report: each with a title, a text, and if wanted a
+// table and photos.
+
+const field = 'w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 bg-white';
+const newId = () => Math.random().toString(36).slice(2, 10);
+
+const TableEditor: React.FC<{ rows: string[][]; onChange: (rows: string[][] | undefined) => void }> = ({ rows, onChange }) => {
+  const { t } = useI18n();
+  const cols = rows[0]?.length || 0;
+  const set = (r: number, c: number, v: string) => onChange(rows.map((row, i) => (i === r ? row.map((x, j) => (j === c ? v : x)) : row)));
+  const small = 'p-0.5 text-slate-400 hover:text-red-600';
+  return (
+    <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+      <div className="overflow-x-auto">
+        <table className="border-separate border-spacing-1">
+          <thead>
+            <tr>
+              {rows[0].map((_, c) => (
+                <th key={c} className="text-center">
+                  {cols > 1 && (
+                    <button onClick={() => onChange(rows.map(row => row.filter((_, j) => j !== c)))} title={t('Quitar columna')} className={small}>
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </th>
+              ))}
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, r) => (
+              <tr key={r}>
+                {row.map((v, c) => (
+                  <td key={c}>
+                    <input
+                      value={v}
+                      onChange={e => set(r, c, e.target.value)}
+                      placeholder={r === 0 ? t('Título') : ''}
+                      className={`w-28 px-1.5 py-1 text-[11px] border border-slate-200 rounded bg-white ${r === 0 ? 'font-semibold' : ''}`}
+                    />
+                  </td>
+                ))}
+                <td>
+                  {r > 0 && (
+                    <button onClick={() => onChange(rows.filter((_, i) => i !== r))} title={t('Quitar fila')} className={small}>
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap gap-3 mt-1 text-[11px]">
+        <button onClick={() => onChange([...rows, Array(cols).fill('')])} className="text-blue-700 hover:underline">
+          + {t('Fila')}
+        </button>
+        <button onClick={() => onChange(rows.map(row => [...row, '']))} className="text-blue-700 hover:underline">
+          + {t('Columna')}
+        </button>
+        <button onClick={() => onChange(undefined)} className="ml-auto text-slate-500 hover:text-red-600">
+          {t('Quitar tabla')}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const Point: React.FC<{
+  c: CustomSection;
+  number: string;
+  first: boolean;
+  last: boolean;
+  onChange: (c: CustomSection) => void;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+}> = ({ c, number, first, last, onChange, onMove, onRemove }) => {
+  const { t } = useI18n();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(0);
+  const latest = useRef(c);
+  latest.current = c;
+  const addPhotos = async (files: FileList | null) => {
+    const list = [...(files || [])];
+    if (!list.length) return;
+    setUploading(n => n + list.length);
+    for (const f of list) {
+      try {
+        const url = await uploadPhoto(f);
+        const cur = latest.current;
+        onChange({ ...cur, photos: [...(cur.photos || []), url] });
+      } catch (e) {
+        console.error(e);
+        window.alert(t('No se pudo subir la foto.'));
+      }
+      setUploading(n => n - 1);
+    }
+  };
+  const btn = 'inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50';
+  return (
+    <div className="px-3 py-3 border-t border-slate-100">
+      <div className="flex items-center gap-2 mb-2">
+        <span className="flex flex-col -my-1">
+          <button onClick={() => onMove(-1)} disabled={first} title={t('Mover arriba')} className="p-0.5 text-slate-400 hover:text-slate-900 disabled:opacity-25">
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
+          <button onClick={() => onMove(1)} disabled={last} title={t('Mover abajo')} className="p-0.5 text-slate-400 hover:text-slate-900 disabled:opacity-25">
+            <ArrowDown className="w-3.5 h-3.5" />
+          </button>
+        </span>
+        <span className="text-xs font-light text-indigo-500 w-5">{number}</span>
+        <input value={c.title} onChange={e => onChange({ ...c, title: e.target.value })} placeholder={t('Título')} className={`${field} font-semibold`} />
+        <button
+          onClick={() => window.confirm(t('¿Quitar este punto del informe?')) && onRemove()}
+          title={t('Eliminar')}
+          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      <div className="ml-12">
+        <textarea
+          value={c.text}
+          onChange={e => onChange({ ...c, text: e.target.value })}
+          rows={3}
+          placeholder={t('Texto. Una línea que empieza con "- " sale como viñeta.')}
+          className={`${field} resize-y`}
+        />
+        {c.table && <TableEditor rows={c.table} onChange={table => onChange({ ...c, table })} />}
+        {(c.photos?.length || uploading > 0) && (
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
+            {(c.photos || []).map((u, i) => (
+              <div key={u + i} className="relative aspect-[4/3] rounded-md overflow-hidden bg-slate-100">
+                <img src={u} alt="" className="w-full h-full object-cover" />
+                <button
+                  onClick={() => onChange({ ...c, photos: (c.photos || []).filter((_, j) => j !== i) })}
+                  title={t('Quitar foto')}
+                  className="absolute top-1 right-1 p-0.5 rounded-full bg-black/60 text-white hover:bg-red-600"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+            {Array.from({ length: uploading }, (_, i) => (
+              <div key={'u' + i} className="aspect-[4/3] rounded-md bg-slate-100 flex items-center justify-center">
+                <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2 mt-2">
+          {!c.table && (
+            <button
+              onClick={() =>
+                onChange({
+                  ...c,
+                  table: [
+                    ['', '', ''],
+                    ['', '', ''],
+                  ],
+                })
+              }
+              className={btn}
+            >
+              <Table2 className="w-3.5 h-3.5" />
+              {t('Añadir tabla')}
+            </button>
+          )}
+          <button onClick={() => fileRef.current?.click()} className={btn}>
+            <ImagePlus className="w-3.5 h-3.5" />
+            {t('Añadir foto')}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={e => {
+              addPhotos(e.target.files);
+              e.target.value = '';
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const ReportCustomPoints: React.FC<{ points: CustomSection[]; firstNumber: number; onChange: (p: CustomSection[]) => void }> = ({ points, firstNumber, onChange }) => {
+  const { t } = useI18n();
+  // Several photo uploads may finish one after the other: each change applies to the newest list.
+  const latest = useRef(points);
+  latest.current = points;
+  const update = (id: string, c: CustomSection) => onChange(latest.current.map(x => (x.id === id ? c : x)));
+  const move = (i: number, by: -1 | 1) => {
+    const p = [...points];
+    const j = i + by;
+    if (j < 0 || j >= p.length) return;
+    [p[i], p[j]] = [p[j], p[i]];
+    onChange(p);
+  };
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white">
+      <div className="px-3 pt-3 pb-2">
+        <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{t('Puntos extra')}</p>
+      </div>
+      {points.map((c, i) => (
+        <Point
+          key={c.id}
+          c={c}
+          number={String(firstNumber + i).padStart(2, '0')}
+          first={i === 0}
+          last={i === points.length - 1}
+          onChange={x => update(c.id, x)}
+          onMove={by => move(i, by)}
+          onRemove={() => onChange(points.filter(x => x.id !== c.id))}
+        />
+      ))}
+      <div className="px-3 py-3 border-t border-slate-100">
+        <button
+          onClick={() => onChange([...points, { id: newId(), title: '', text: '' }])}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 border border-dashed border-blue-300 rounded-lg hover:bg-blue-50"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          {t('Añadir punto nuevo')}
+        </button>
+      </div>
+    </div>
+  );
+};

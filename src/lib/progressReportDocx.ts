@@ -19,7 +19,8 @@ import {
 } from 'docx';
 import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
 import {
-  EXTRA_SECTIONS,
+  customOf,
+  customFilled,
   ReportOptions,
   abs,
   fullSettings,
@@ -192,6 +193,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
     coverUrl,
     ...(on.stages ? stages.map(fcrsUrl) : []),
     ...(on.stages ? included : []).flatMap(d => (['BEFORE', 'IN PROGRESS', 'COMPLETED'] as PhotoPhase[]).flatMap(ph => pick(d, ph).map(photoUrl))),
+    ...customOf(st).flatMap(c => (c.photos || []).map(u => img(u, 640))),
   ].filter(Boolean);
   const pics = await loadPics(urls, onProgress);
   const picture = (url: string, maxW: number, maxH = 9999) => {
@@ -628,10 +630,27 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
 
   // ── Free-text sections (only those with text), then the closing note.
   order.forEach(k => body.push(...(parts[k] || [])));
-  EXTRA_SECTIONS.filter(x => st[x.key].trim()).forEach((x, i) => {
-    body.push(...sectionTitle(no(), x.title, x.label, o.projectName, i === 0));
-    body.push(...lines(st[x.key]));
-  });
+  customOf(st)
+    .filter(customFilled)
+    .forEach((c, i) => {
+      const title = c.title.trim() || 'Notes';
+      body.push(...sectionTitle(no(), title, title.toUpperCase(), o.projectName, i === 0));
+      if (i) body.splice(body.length - 2, 0, p('', { after: 200 }));
+      body.push(...lines(c.text));
+      const rows = (c.table || []).filter((r, ri) => ri === 0 || r.some(x => x.trim()));
+      if (rows.length > 1 || rows[0]?.some(x => x.trim())) {
+        const w = rows[0].map(() => 100 / rows[0].length);
+        body.push(
+          table([
+            headRow(rows[0], w),
+            ...rows.slice(1).map(r => new TableRow({ children: r.map((x, ci) => cell(x, { width: w[ci] })) })),
+          ]),
+          p('', { after: 120 })
+        );
+      }
+      const ims = (c.photos || []).map(u => picture(img(u, 640), 320, 240)).filter((x): x is ImageRun => !!x);
+      for (let k = 0; k < ims.length; k += 2) body.push(p(k + 1 < ims.length ? [ims[k], t('   '), ims[k + 1]] : [ims[k]], { after: 120 }));
+    });
   body.push(
     p(
       t(

@@ -4,7 +4,7 @@ import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import {
   DEFAULT_BREAKS,
-  EXTRA_SECTIONS,
+  customOf,
   ReportPeriod,
   ReportSettings,
   SectionKey,
@@ -17,6 +17,7 @@ import {
   workedIn,
 } from '../lib/progressReport';
 import { SavedReport, updateReport } from '../lib/progressReports';
+import { ReportCustomPoints } from './ReportCustomPoints';
 
 // A report open in the editor: the settings on the left, the report as it will come out on the
 // right. Every change is saved by itself.
@@ -540,34 +541,11 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
             })}
           </div>
 
-          <div className={card}>
-            <div className="px-3 pt-3 pb-1">
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{t('Secciones extra')}</p>
-              <p className="text-[11px] text-slate-400">{t('No salen en el PDF hasta que tengan texto.')}</p>
-            </div>
-            {EXTRA_SECTIONS.map(x => (
-              <div key={x.key} className="px-3 py-2.5 border-t border-slate-100 first:border-t-0">
-                <p className={`text-xs font-medium mb-1 ${settings[x.key].trim() ? 'text-slate-900' : 'text-slate-500'}`}>
-                  {(() => {
-                    const name = x.key === 'programme' ? t('Programa') : x.key === 'nextPeriod' ? t('Próximo periodo — lo que viene') : t('Riesgos y problemas');
-                    return (
-                      <>
-                        {name}
-                        {name !== x.title && <span className="text-slate-400 font-normal"> · {x.title}</span>}
-                      </>
-                    );
-                  })()}
-                </p>
-                <textarea
-                  value={settings[x.key]}
-                  onChange={e => setSettings({ [x.key]: e.target.value } as Partial<ReportSettings>)}
-                  rows={3}
-                  placeholder={t('Escribe aquí (en inglés si el informe va al cliente). Una línea con "- " sale como viñeta.')}
-                  className={`${field} resize-y`}
-                />
-              </div>
-            ))}
-          </div>
+          <ReportCustomPoints
+            points={customOf(settings)}
+            firstNumber={Object.keys(nums).length + 1}
+            onChange={custom => setSettings({ custom })}
+          />
         </div>
 
         {/* Live preview */}
