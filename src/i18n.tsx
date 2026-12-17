@@ -120,6 +120,7 @@ const DICT: Record<string, { en: string; fa: string }> = {
   'Grilla drop / nivel': { en: 'Drop / level grid', fa: 'شبکه دراپ / طبقه' },
   'Tabla de defectos': { en: 'Defects table', fa: 'جدول نقص\u200cها' },
   'Evidencia fotográfica': { en: 'Photographic evidence', fa: 'شواهد تصویری' },
+  'Resumen en cifras': { en: 'Summary figures', fa: 'خلاصه ارقام' },
   'Informes de avance': { en: 'Progress reports', fa: 'گزارش‌های پیشرفت' },
   'Nuevo informe': { en: 'New report', fa: 'گزارش جدید' },
   'Todavía no hay informes de este edificio.': { en: 'No reports for this building yet.', fa: 'هنوز گزارشی برای این ساختمان نیست.' },

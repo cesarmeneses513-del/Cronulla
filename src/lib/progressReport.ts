@@ -83,6 +83,8 @@ export interface ReportSettings {
   order?: SectionKey[];
   // What section 04 shows for each stage (missing: everything).
   stageParts?: Partial<Record<StagePart, boolean>>;
+  // What section 05 shows (missing: everything).
+  matrixParts?: Partial<Record<MatrixPart, boolean>>;
   // Points added by hand at the end (title, text, a table, photos).
   custom?: CustomSection[];
 }
@@ -93,6 +95,12 @@ export const stagePartsOf = (s?: Partial<ReportSettings>): Record<StagePart, boo
   grid: s?.stageParts?.grid ?? true,
   table: s?.stageParts?.table ?? true,
   photos: s?.stageParts?.photos ?? true,
+});
+export type MatrixPart = 'kpis' | 'table';
+export const MATRIX_PARTS: MatrixPart[] = ['kpis', 'table'];
+export const matrixPartsOf = (s?: Partial<ReportSettings>): Record<MatrixPart, boolean> => ({
+  kpis: s?.matrixParts?.kpis ?? true,
+  table: s?.matrixParts?.table ?? true,
 });
 export interface CustomSection {
   id: string;
@@ -440,8 +448,8 @@ export function buildReportHtml(o: ReportOptions): string {
   if (on.matrix) html += `${open('matrix')}${header('DEFECT TRACEABILITY MATRIX — B / D / A')}
     <h3><i>${nums.matrix}</i> Defect traceability matrix — B / D / A</h3>
     ${text('matrix')}
-    <div class="kpis four"><div class="k blue"><b>${total}</b><small>TOTAL</small></div><div class="k green"><b>${completed}</b><small>COMPLETED</small></div><div class="k amber"><b>${inProgress}</b><small>IN PROGRESS</small></div><div class="k grey"><b>${pending}</b><small>NOT STARTED</small></div></div>
-    <table class="grid"><thead><tr><th>DEFECT</th><th>LOCATION</th><th>DEFECT TYPE</th><th class="c">B</th><th class="c">D</th><th class="c">A</th><th>STATUS</th></tr></thead><tbody>
+    ${matrixPartsOf(st).kpis ? `<div class="kpis four"><div class="k blue"><b>${total}</b><small>TOTAL</small></div><div class="k green"><b>${completed}</b><small>COMPLETED</small></div><div class="k amber"><b>${inProgress}</b><small>IN PROGRESS</small></div><div class="k grey"><b>${pending}</b><small>NOT STARTED</small></div></div>` : ''}
+    ${matrixPartsOf(st).table ? `<table class="grid"><thead><tr><th>DEFECT</th><th>LOCATION</th><th>DEFECT TYPE</th><th class="c">B</th><th class="c">D</th><th class="c">A</th><th>STATUS</th></tr></thead><tbody>
     ${perStage
       .map(
         x =>
@@ -456,7 +464,7 @@ export function buildReportHtml(o: ReportOptions): string {
       )
       .join('')}
     </tbody></table>
-    <p class="note">B = Before photo · D = During (repair in progress) · A = After photo (repair completed) · ✓ = evidence uploaded · — = not yet captured</p>
+    <p class="note">B = Before photo · D = During (repair in progress) · A = After photo (repair completed) · ✓ = evidence uploaded · — = not yet captured</p>` : ''}
   </section>`;
 
   // ── 06 overall progress (whole stages, cumulative) + 07 by defect type
@@ -582,7 +590,13 @@ const PAGINATE = `
       // A heading stays with what follows it (unless that is a table, handled row by row).
       for(var k=0;k<kids.length;k++){
         var el=kids[k];
-        if(isHead(el)&&kids[k+1]&&kids[k+1].tagName!=='TABLE'){var w=document.createElement('div');w.appendChild(el);w.appendChild(kids[k+1]);k++;place(w);}
+        if(isHead(el)){
+          // Headings in a row (section label, title…) stay together, and with what follows unless it is a table.
+          var w=document.createElement('div');w.appendChild(el);
+          while(isHead(kids[k+1])){w.appendChild(kids[k+1]);k++;}
+          if(kids[k+1]&&kids[k+1].tagName!=='TABLE'){w.appendChild(kids[k+1]);k++;}
+          place(w);
+        }
         else place(el);
       }
     });

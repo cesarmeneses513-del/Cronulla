@@ -28,6 +28,7 @@ import {
   orderOf,
   autoTexts,
   stagePartsOf,
+  matrixPartsOf,
   sectionText,
   startsPage,
   textLines,
@@ -508,8 +509,10 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   // ── 05
   mark0 = body.length;
   body.push(...sectionTitle(nums.matrix || '', 'Defect traceability matrix — B / D / A', 'DEFECT TRACEABILITY MATRIX — B / D / A', o.projectName, brk('matrix')));
+  const mp = matrixPartsOf(st);
+  body.push(...text('matrix'));
   body.push(
-    ...text('matrix'),
+    ...[
     p(
       [
         t(`${total} `, { bold: true, size: 28 }),
@@ -545,7 +548,8 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
     ]),
     p(t('B = Before photo · D = During (repair in progress) · A = After photo (repair completed) · ✓ = evidence uploaded · — = not yet captured', { color: GREY, size: 15 }), {
       before: 80,
-    })
+    }),
+    ].filter((_, k) => (k === 0 ? mp.kpis : mp.table))
   );
 
   keepFrom(mark0, 'matrix');
