@@ -148,7 +148,10 @@ export interface ReportSettings {
   summaryStages?: string[];
   // Section 06: completion date forecast and status columns, written per stage ('ALL': the total row).
   overallForecast?: boolean;
-  stageForecast?: Record<string, { date?: string; status?: string }>;
+  // Each row's values written by hand (empty: the app's); also the forecast date and status.
+  stageForecast?: Record<string, OverallEdit>;
+  // Which columns of section 06 are shown (missing: the numbers yes; forecast and status as overallForecast).
+  overallCols?: Partial<Record<OverallCol, boolean>>;
   // Section titles written by hand (missing or empty: the usual one).
   titles?: Partial<Record<SectionKey, string>>;
   // A table and photos added at the end of a section, as in the extra points.
@@ -182,6 +185,46 @@ export const summaryRows = (included: DefectItem[], all: DefectItem[] = included
       };
     });
 
+export type OverallCol = 'total' | 'resolved' | 'wip' | 'progress' | 'forecast' | 'status';
+export const OVERALL_COLS: OverallCol[] = ['total', 'resolved', 'wip', 'progress', 'forecast', 'status'];
+export interface OverallEdit {
+  date?: string;
+  status?: string;
+  total?: string;
+  resolved?: string;
+  wip?: string;
+  pct?: string;
+}
+export const overallColsOf = (s?: Partial<ReportSettings>): Record<OverallCol, boolean> => ({
+  total: s?.overallCols?.total ?? true,
+  resolved: s?.overallCols?.resolved ?? true,
+  wip: s?.overallCols?.wip ?? true,
+  progress: s?.overallCols?.progress ?? true,
+  forecast: s?.overallCols?.forecast ?? !!s?.overallForecast,
+  status: s?.overallCols?.status ?? !!s?.overallForecast,
+});
+// A row of section 06 as it goes in the report: the hand-written values over the app's.
+export const overallRow = (s: Partial<ReportSettings> | undefined, key: string, n: number, done: number, wip: number) => {
+  const e = s?.stageForecast?.[key] || {};
+  const num = (v: string | undefined, d: number) => {
+    const x = parseFloat(String(v ?? '').replace('%', '').replace(',', '.'));
+    return v?.trim() && !isNaN(x) ? x : d;
+  };
+  const total = num(e.total, n);
+  const resolved = num(e.resolved, done);
+  const inProg = num(e.wip, wip);
+  const p = Math.max(0, Math.min(100, Math.round(num(e.pct, pct(resolved, total)))));
+  const w = Math.max(0, Math.min(100 - p, total ? Math.round((inProg / total) * 100) : 0));
+  return {
+    total: e.total?.trim() || String(n),
+    resolved: e.resolved?.trim() || String(done),
+    wip: e.wip?.trim() || String(wip),
+    p,
+    w,
+    date: e.date?.trim() || '—',
+    status: e.status?.trim() || (p === 100 ? 'Completed' : p || inProg ? 'In progress' : 'Not started'),
+  };
+};
 // A stage's status when none was written: from its numbers.
 export const autoStatus = (n: number, done: number, wip: number) =>
   n && done === n ? 'Completed' : done || wip ? 'In progress' : 'Not started';
@@ -717,23 +760,21 @@ export function buildReportHtml(o0: ReportOptions): string {
   const qty = (v: number, unit: string) => (v && !st.noQuantities ? `<br/><span class="muted">${Math.round(v * 100) / 100} ${unit}</span>` : '');
   if (st.noQuantities) byType.forEach(r => (r.p = pct(r.done, r.n)));
   take('matrix');
-  const fc = !!st.overallForecast;
-  const fcCells = (key: string, n: number, done: number, wip: number) => {
-    if (!fc) return '';
-    const f = st.stageForecast?.[key] || {};
-    return `<td>${esc(f.date?.trim() || '—')}</td><td>${statusPill(f.status?.trim() || autoStatus(n, done, wip))}</td>`;
+  const oc = overallColsOf(st);
+  const oHead = `<tr><th>STAGE</th>${oc.total ? '<th class="n">TOTAL</th>' : ''}${oc.resolved ? '<th class="n">RESOLVED</th>' : ''}${oc.wip ? '<th class="n">IN PROGRESS</th>' : ''}${oc.progress ? '<th>PROGRESS</th>' : ''}${oc.forecast ? '<th>COMPLETION FORECAST</th>' : ''}${oc.status ? '<th>STATUS</th>' : ''}</tr>`;
+  const oRow = (key: string, label: string, n: number, done: number, wip: number, tot = false) => {
+    const r = overallRow(st, key, n, done, wip);
+    const b = (v: string) => (tot ? `<b>${esc(v)}</b>` : esc(v));
+    return `<tr${tot ? ' class="tot"' : ''}><td><b>${esc(label)}</b></td>${oc.total ? `<td class="n">${b(r.total)}</td>` : ''}${oc.resolved ? `<td class="n">${b(r.resolved)}</td>` : ''}${oc.wip ? `<td class="n">${b(r.wip)}</td>` : ''}${
+      oc.progress ? `<td><div class="bar sm"><i style="width:${r.p}%" class="bg-g"></i><i style="width:${r.w}%" class="bg-a"></i></div> <b>${r.p}%</b></td>` : ''
+    }${oc.forecast ? `<td>${esc(r.date)}</td>` : ''}${oc.status ? `<td>${statusPill(r.status)}</td>` : ''}</tr>`;
   };
   if (on.overall) html += `${open('overall')}${header(T('overall').toUpperCase())}
     <h3><i>${nums.overall}</i> ${esc(T('overall'))}</h3>
     ${text('overall')}
-    <table class="grid"><thead><tr><th>STAGE</th><th class="n">TOTAL</th><th class="n">RESOLVED</th><th class="n">IN PROGRESS</th><th>PROGRESS</th>${fc ? '<th>COMPLETION FORECAST</th><th>STATUS</th>' : ''}</tr></thead><tbody>
-    ${stageAll
-      .map(
-        x =>
-          `<tr><td><b>${esc(titleCase(x.s))}</b></td><td class="n">${x.n}</td><td class="n">${x.done}</td><td class="n">${x.wip}</td><td><div class="bar sm"><i style="width:${pct(x.done, x.n)}%" class="bg-g"></i><i style="width:${pct(x.wip, x.n)}%" class="bg-a"></i></div> <b>${pct(x.done, x.n)}%</b></td>${fcCells(x.s, x.n, x.done, x.wip)}</tr>`
-      )
-      .join('')}
-    <tr class="tot"><td><b>All stages</b></td><td class="n"><b>${sum.n}</b></td><td class="n"><b>${sum.done}</b></td><td class="n"><b>${sum.wip}</b></td><td><div class="bar sm"><i style="width:${pct(sum.done, sum.n)}%" class="bg-g"></i><i style="width:${pct(sum.wip, sum.n)}%" class="bg-a"></i></div> <b>${pct(sum.done, sum.n)}%</b></td>${fcCells('ALL', sum.n, sum.done, sum.wip)}</tr>
+    <table class="grid"><thead>${oHead}</thead><tbody>
+    ${stageAll.map(x => oRow(x.s, titleCase(x.s), x.n, x.done, x.wip)).join('')}
+    ${oRow('ALL', 'All stages', sum.n, sum.done, sum.wip, true)}
     </tbody></table></section>`;
   take('overall');
   if (on.byType) html += `${open('byType')}${header(T('byType').toUpperCase())}

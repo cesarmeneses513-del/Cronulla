@@ -21,7 +21,9 @@ import {
 import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
 import {
   withCover,
-  autoStatus,
+  overallColsOf,
+  overallRow,
+  type OverallCol,
   summaryRows,
   summaryStagesOf,
   sectionTitleOf,
@@ -647,41 +649,34 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
     return { s, n: list.length, done: list.filter(d => d.status === 'COMPLETED').length, wip: list.filter(d => d.status === 'IN PROGRESS').length };
   });
   const sum = stageAll.reduce((a, x) => ({ n: a.n + x.n, done: a.done + x.done, wip: a.wip + x.wip }), { n: 0, done: 0, wip: 0 });
-  const fc = !!st.overallForecast;
-  const fcCells = (key: string, n: number, done: number, wip: number) => {
-    if (!fc) return [];
-    const f = st.stageForecast?.[key] || {};
-    return [cell(f.date?.trim() || '—'), cell(f.status?.trim() || autoStatus(n, done, wip), { bold: true })];
+  const oc = overallColsOf(st);
+  const oCols: [OverallCol | 'stage', string, number][] = [
+    ['stage', 'STAGE', 22],
+    ['total', 'TOTAL', 11],
+    ['resolved', 'RESOLVED', 12],
+    ['wip', 'IN PROGRESS', 13],
+    ['progress', 'PROGRESS', 12],
+    ['forecast', 'COMPLETION FORECAST', 17],
+    ['status', 'STATUS', 15],
+  ];
+  const oShown = oCols.filter(([k]) => k === 'stage' || oc[k]);
+  const oRow = (key: string, label: string, n: number, done: number, wip: number, tot = false) => {
+    const r = overallRow(st, key, n, done, wip);
+    const val: Record<string, string> = { stage: label, total: r.total, resolved: r.resolved, wip: r.wip, progress: `${r.p}%`, forecast: r.date, status: r.status };
+    return new TableRow({
+      children: oShown.map(([k]) =>
+        cell(val[k], { bold: tot || k === 'stage' || k === 'progress' || k === 'status', align: ['total', 'resolved', 'wip', 'progress'].includes(k) ? AlignmentType.RIGHT : undefined })
+      ),
+    });
   };
   mark0 = body.length;
   body.push(...sectionTitle(nums.overall || '', sectionTitleOf(st, 'overall'), sectionTitleOf(st, 'overall').toUpperCase(), o.projectName, brk('overall')));
   body.push(
     ...text('overall'),
     table([
-      headRow(fc ? ['STAGE', 'TOTAL', 'RESOLVED', 'IN PROGRESS', 'PROGRESS', 'COMPLETION FORECAST', 'STATUS'] : ['STAGE', 'TOTAL', 'RESOLVED', 'IN PROGRESS', 'PROGRESS'], fc ? [18, 10, 11, 12, 11, 20, 18] : [30, 15, 15, 20, 20]),
-      ...stageAll.map(
-        x =>
-          new TableRow({
-            children: [
-              cell(titleCase(x.s), { bold: true }),
-              cell(String(x.n), { align: AlignmentType.RIGHT }),
-              cell(String(x.done), { align: AlignmentType.RIGHT }),
-              cell(String(x.wip), { align: AlignmentType.RIGHT }),
-              cell(`${pct(x.done, x.n)}%`, { bold: true, align: AlignmentType.RIGHT }),
-              ...fcCells(x.s, x.n, x.done, x.wip),
-            ],
-          })
-      ),
-      new TableRow({
-        children: [
-          cell('All stages', { bold: true }),
-          cell(String(sum.n), { bold: true, align: AlignmentType.RIGHT }),
-          cell(String(sum.done), { bold: true, align: AlignmentType.RIGHT }),
-          cell(String(sum.wip), { bold: true, align: AlignmentType.RIGHT }),
-          cell(`${pct(sum.done, sum.n)}%`, { bold: true, align: AlignmentType.RIGHT }),
-          ...fcCells('ALL', sum.n, sum.done, sum.wip),
-        ],
-      }),
+      headRow(oShown.map(([, h]) => h), oShown.map(([, , w]) => w)),
+      ...stageAll.map(x => oRow(x.s, titleCase(x.s), x.n, x.done, x.wip)),
+      oRow('ALL', 'All stages', sum.n, sum.done, sum.wip, true),
     ])
   );
   keepFrom(mark0, 'overall');

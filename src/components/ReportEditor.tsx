@@ -16,8 +16,11 @@ import {
   titleCase,
   allStagesOf,
   overallStagesOf,
-  autoStatus,
   STATUS_CHOICES,
+  overallColsOf,
+  overallRow,
+  OVERALL_COLS,
+  type OverallCol,
   summaryStagesOf,
   markingStagesOf,
   STAGE_PARTS,
@@ -681,34 +684,78 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                             );
                           })}
                         </div>
-                        <div className="flex items-center justify-between gap-2 mt-3">
-                          <span className={`text-[11px] font-medium ${settings.overallForecast ? 'text-slate-700' : 'text-slate-400'}`}>{t('Fecha estimada y estado')}</span>
-                          <Switch on={!!settings.overallForecast} onChange={v => setSettings({ overallForecast: v })} />
-                        </div>
-                        {settings.overallForecast && (
-                          <div className="mt-1.5 space-y-1">
-                            <datalist id="status-choices">
-                              {STATUS_CHOICES.map(c => (
-                                <option key={c} value={c} />
-                              ))}
-                            </datalist>
-                            {[...chosen, 'ALL'].map(stage => {
-                              const list = stage === 'ALL' ? o.all.filter(d => chosen.includes(d.orientation)) : o.all.filter(d => d.orientation === stage);
-                              const auto = autoStatus(list.length, list.filter(d => d.status === 'COMPLETED').length, list.filter(d => d.status === 'IN PROGRESS').length);
-                              const f = settings.stageForecast?.[stage] || {};
-                              const put = (p: { date?: string; status?: string }) =>
-                                setSettings({ stageForecast: { ...(settings.stageForecast || {}), [stage]: { ...f, ...p } } });
-                              return (
-                                <div key={stage} className="grid grid-cols-[4.5rem_1fr_1fr] items-center gap-1.5">
-                                  <span className="text-[11px] font-semibold text-slate-700 truncate">{stage === 'ALL' ? t('Todos') : titleCase(stage)}</span>
-                                  <input value={f.date || ''} onChange={e => put({ date: e.target.value })} placeholder={t('Fecha estimada')} className={field} />
-                                  <input value={f.status || ''} onChange={e => put({ status: e.target.value })} placeholder={auto} list="status-choices" className={field} />
-                                </div>
-                              );
-                            })}
-                            <p className="text-[10px] text-slate-400">{t('Estado vacío: se calcula solo (en gris). Puedes escribir cualquier fecha, p. ej. "Feb 2027".')}</p>
-                          </div>
-                        )}
+                        {(() => {
+                          const oc = overallColsOf(settings);
+                          const colName: Record<OverallCol, string> = {
+                            total: 'Total',
+                            resolved: 'Resolved',
+                            wip: 'In progress',
+                            progress: 'Progress',
+                            forecast: 'Completion forecast',
+                            status: 'Status',
+                          };
+                          return (
+                            <>
+                              <span className="block mt-3 mb-1.5 text-[11px] font-medium text-slate-600">{t('Columnas')}</span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {OVERALL_COLS.map(c => (
+                                  <button
+                                    key={c}
+                                    onClick={() => setSettings({ overallCols: { ...oc, [c]: !oc[c] } })}
+                                    className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                                      oc[c] ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-500 hover:border-blue-300'
+                                    }`}
+                                  >
+                                    {colName[c]}
+                                  </button>
+                                ))}
+                              </div>
+                              <span className="block mt-3 mb-1 text-[11px] font-medium text-slate-600">{t('Valores a mano')}</span>
+                              <datalist id="status-choices">
+                                {STATUS_CHOICES.map(c => (
+                                  <option key={c} value={c} />
+                                ))}
+                              </datalist>
+                              <div className="space-y-2">
+                                {[...chosen, 'ALL'].map(stage => {
+                                  const list = stage === 'ALL' ? o.all.filter(d => chosen.includes(d.orientation)) : o.all.filter(d => d.orientation === stage);
+                                  const auto = overallRow({}, stage, list.length, list.filter(d => d.status === 'COMPLETED').length, list.filter(d => d.status === 'IN PROGRESS').length);
+                                  const f = settings.stageForecast?.[stage] || {};
+                                  const put = (p: Record<string, string>) =>
+                                    setSettings({ stageForecast: { ...(settings.stageForecast || {}), [stage]: { ...f, ...p } } });
+                                  const small = (k: 'total' | 'resolved' | 'wip' | 'pct', label: string, ph: string) => (
+                                    <label className="text-[10px] text-slate-400">
+                                      {label}
+                                      <input value={f[k] || ''} onChange={e => put({ [k]: e.target.value })} placeholder={ph} className={`${field} !px-1.5 text-center`} />
+                                    </label>
+                                  );
+                                  return (
+                                    <div key={stage} className="rounded-md bg-white border border-slate-200 px-2 py-1.5">
+                                      <span className="text-[11px] font-semibold text-slate-700">{stage === 'ALL' ? t('Todos') : titleCase(stage)}</span>
+                                      <div className="grid grid-cols-4 gap-1 mt-0.5">
+                                        {oc.total && small('total', 'Total', auto.total)}
+                                        {oc.resolved && small('resolved', 'Resolved', auto.resolved)}
+                                        {oc.wip && small('wip', 'In prog.', auto.wip)}
+                                        {oc.progress && small('pct', '%', `${auto.p}%`)}
+                                      </div>
+                                      {(oc.forecast || oc.status) && (
+                                        <div className="grid grid-cols-2 gap-1 mt-1">
+                                          {oc.forecast && (
+                                            <input value={f.date || ''} onChange={e => put({ date: e.target.value })} placeholder={t('Fecha estimada')} className={field} />
+                                          )}
+                                          {oc.status && (
+                                            <input value={f.status || ''} onChange={e => put({ status: e.target.value })} placeholder={auto.status} list="status-choices" className={field} />
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <p className="mt-1 text-[10px] text-slate-400">{t('Vacío: el valor de la app (en gris). Si cambias el %, la barra lo sigue.')}</p>
+                            </>
+                          );
+                        })()}
                       </div>
                     );
                   })()}
