@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw, Download, Upload, ListOrdered, Users, Plus, Undo2, History, FileSpreadsheet, ChevronDown, Database, LayoutGrid, FileText } from 'lucide-react';
 import { DefectItem, WorkStep } from '../types/inspection';
 import { useI18n } from '../i18n';
-import { ProfileSheet, levelBadgeClass, initialsOf } from './ProfileSheet';
+import { ProfileSheet, levelBadgeClass, initialsOf, ViewAs } from './ProfileSheet';
 
 // The "Cronulla vs Code" spreadsheet kept in sync with the web (google-sheets/sync.gs).
 const CVC_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1T46fR5QS6E6vcc568Tc0JjjiIzc6kLebtvtsL2wam9s/edit';
@@ -38,6 +38,8 @@ interface HeaderProps {
   onUndo: () => void;
   undoLabel: string | null;
   onOpenHistory: () => void;
+  // Administrators: look at the app as another role.
+  viewAs?: ViewAs;
   onReload?: () => void;
   reloading?: boolean;
   // Profile counters: show only the defects the person started, took to During, or completed.
@@ -73,6 +75,7 @@ export const Header: React.FC<HeaderProps> = ({
   onUndo,
   undoLabel,
   onOpenHistory,
+  viewAs,
   onReload,
   reloading = false,
   onShowMyWork,
@@ -322,6 +325,7 @@ export const Header: React.FC<HeaderProps> = ({
           onClose={() => setShowProfile(false)}
           onLogout={onLogout}
           onShowMyWork={onShowMyWork}
+          viewAs={viewAs}
         />
       )}
     </header>

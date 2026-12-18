@@ -41,7 +41,7 @@ import {
   renumberDefects,
   uploadPhoto,
 } from './lib/supabase';
-import { Plus, Check, Info, AlertTriangle, Cloud, CloudOff, Loader2, Undo2, CheckSquare, Trash2, X, RefreshCw } from 'lucide-react';
+import { Plus, Check, Info, AlertTriangle, Cloud, CloudOff, Loader2, Undo2, CheckSquare, Trash2, X, RefreshCw, Eye } from 'lucide-react';
 
 // Views and dialogs load the first time they're shown, so the app opens faster on phones.
 const PhotoMosaicView = lazyRetry(() => import('./components/PhotoMosaicView').then(m => ({ default: m.PhotoMosaicView })));
@@ -73,6 +73,7 @@ const ROLE_KEY = 'cronulla_role';
 const ACCESS_KEY = 'cronulla_access';
 // 'account' when the editor signed in with an account, 'pin' with the temporary PIN.
 const AUTH_KEY = 'cronulla_auth';
+const VIEW_AS_KEY = 'cronulla_view_as';
 const SORT_KEY = 'cronulla_sort';
 
 type SyncStatus = 'local' | 'loading' | 'synced' | 'saving' | 'error';
@@ -283,7 +284,6 @@ export default function App() {
     if (projects && projects.length === 1 && projects[0].id !== CURRENT_PROJECT) openProject(projects[0].id);
   }, [projects]);
   const projectEditable = projects ? !!project?.editable : true;
-  const readOnly = role !== 'editor' || !projectEditable;
 
   // What the person may do: their account's role in the permissions table (Data → Users →
   // Permissions). Guests (no account) only view.
@@ -291,13 +291,35 @@ export default function App() {
   useEffect(() => {
     fetchPermissionTable().then(setPermTable);
   }, [account]);
-  const effectiveRole: RoleKey | null = account
+  const realRole: RoleKey | null = account
     ? roleOf(account)
     : role === 'editor'
     ? access === 'admin'
       ? 'admin'
       : 'team_leader'
     : null;
+  // Administrators can look at the app as another role sees it (Profile → View as): the buttons
+  // and permissions of that role, until they go back. Only on this device and this tab; the
+  // database still knows who they are.
+  const [viewAs, setViewAsState] = useState<RoleKey | null>(() => {
+    try {
+      const v = sessionStorage.getItem(VIEW_AS_KEY) as RoleKey | null;
+      return v && v !== 'admin' && ROLES.some(r => r.role === v) ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  const setViewAs = useCallback((next: RoleKey | null) => {
+    const v = next && next !== 'admin' ? next : null;
+    setViewAsState(v);
+    try {
+      if (v) sessionStorage.setItem(VIEW_AS_KEY, v);
+      else sessionStorage.removeItem(VIEW_AS_KEY);
+    } catch {}
+  }, []);
+  const viewing = realRole === 'admin' && viewAs ? viewAs : null;
+  const effectiveRole: RoleKey | null = viewing || realRole;
+  const readOnly = role !== 'editor' || !projectEditable || viewing === 'client';
   // In a project for viewing only the team's own tools stay (export, history, users).
   const can = useCallback(
     (p: Permission) =>
@@ -344,8 +366,9 @@ export default function App() {
   // session is still there (it took two taps to leave).
   const handleLogout = useCallback(async () => {
     if (account) await signOut().catch(e => console.warn('Sign out failed', e));
+    setViewAs(null);
     handleSelectRole(null);
-  }, [account, handleSelectRole]);
+  }, [account, handleSelectRole, setViewAs]);
 
   // Signed in with an account: its current level on every load (an administrator may have
   // changed it or removed the access meanwhile). `profileChecked`: that check is over (offline it
@@ -1683,6 +1706,17 @@ export default function App() {
         )}
       </div>
 
+      {/* Administrator looking at the app as another role */}
+      {viewing && (
+        <div className="flex items-center justify-center gap-2 sm:gap-3 px-3 py-1.5 bg-violet-600 text-white text-xs font-semibold">
+          <Eye className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{t('Estás viendo la app como: {role}', { role: t(ROLES.find(r => r.role === viewing)?.label || '') })}</span>
+          <button onClick={() => setViewAs(null)} className="shrink-0 px-2.5 py-0.5 rounded-full bg-white text-violet-700 hover:bg-violet-50 font-bold">
+            {t('Volver a mi vista')}
+          </button>
+        </div>
+      )}
+
       {/* Header */}
       <Header
         items={items}
@@ -1713,6 +1747,7 @@ export default function App() {
         onUndo={handleUndo}
         undoLabel={history.length > 0 ? history[history.length - 1].label : null}
         onOpenHistory={() => setIsHistoryOpen(true)}
+        viewAs={realRole === 'admin' ? { current: viewing, onChange: setViewAs } : undefined}
         onReload={supabase ? handleReload : undefined}
         reloading={reloading}
         projectName={project && project.id !== DEFAULT_PROJECT ? project.name : undefined}

@@ -1,9 +1,16 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Briefcase, CheckCircle2, ChevronRight, Hammer, LogOut, Mail, Play, X } from 'lucide-react';
+import { Briefcase, CheckCircle2, ChevronRight, Eye, Hammer, LogOut, Mail, Play, X } from 'lucide-react';
+import { RoleKey, ROLES } from '../lib/permissions';
 import { DefectItem, WorkStep, WORK_FIELD } from '../types/inspection';
 import { useI18n } from '../i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
+
+// Administrators: which role they are looking through (null: their own).
+export interface ViewAs {
+  current: RoleKey | null;
+  onChange: (role: RoleKey | null) => void;
+}
 
 interface ProfileSheetProps {
   name: string;
@@ -20,6 +27,7 @@ interface ProfileSheetProps {
   onShowMyWork?: (step: WorkStep) => void;
   // The counters of the open project (not on the projects list).
   showWork?: boolean;
+  viewAs?: ViewAs;
 }
 
 // Badge colours by level: clients see, the rest edit (same as the header badge used to be).
@@ -41,6 +49,7 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
   onLogout,
   onShowMyWork,
   showWork = true,
+  viewAs,
 }) => {
   const { t } = useI18n();
   useEffect(() => {
@@ -134,6 +143,35 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({
                 </div>
               </button>
             ))}
+          </div>
+        )}
+
+        {viewAs && (
+          <div className="mb-4">
+            <div className="flex items-center gap-1.5 mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <Eye className="w-3.5 h-3.5" />
+              {t('Ver la app como')}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              {ROLES.map(({ role, label }) => {
+                const on = (viewAs.current || 'admin') === role;
+                return (
+                  <button
+                    key={role}
+                    type="button"
+                    onClick={() => {
+                      viewAs.onChange(role === 'admin' ? null : role);
+                      onClose();
+                    }}
+                    className={`px-2.5 py-2 rounded-lg border text-xs font-semibold text-start leading-tight transition-colors ${
+                      on ? 'bg-violet-600 border-violet-600 text-white' : 'bg-white border-slate-200 text-slate-700 hover:bg-violet-50 hover:border-violet-200'
+                    }`}
+                  >
+                    {role === 'admin' ? t('Administrador (yo)') : t(label)}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
