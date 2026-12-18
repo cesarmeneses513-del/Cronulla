@@ -21,6 +21,10 @@ import {
 import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
 import {
   withCover,
+  fullOrderOf,
+  numbersAll,
+  isPointKey,
+  pointStartsPage,
   overallColsOf,
   overallRow,
   type OverallCol,
@@ -177,9 +181,9 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   const st = fullSettings(o.settings);
   const on = st.sections;
   const order = orderOf(st);
+  const full = fullOrderOf(st);
+  const numsAll = numbersAll(st);
   const nums = numbersOf(st);
-  let secNo = Object.keys(nums).length;
-  const no = () => String(++secNo).padStart(2, '0');
   const auto = autoTexts(o);
   // Bold / italic pieces, and list items hanging past their bullet or number.
   const rich = (s: string) => inlinePieces(s).map(x => t(x.text, { bold: x.bold, italics: x.italic }));
@@ -196,7 +200,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
     );
   const text = (k: SectionKey) => lines(sectionText(o, auto, k), 120);
   // The first section shown after the cover always starts its own page.
-  const firstOn = order.find(k => on[k]);
+  const firstOn: string | undefined = full.find(k => !!numsAll[k]);
   const brk = (k: SectionKey) => k === firstOn || startsPage(o, k);
   // A section left out: what it added to the body is dropped again.
   // Each section is made apart (dropped when left out), then put together in the chosen order.
@@ -727,16 +731,21 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   keepFrom(mark0, 'byType');
 
   // ── Free-text sections (only those with text), then the closing note.
-  order.forEach(k => body.push(...(parts[k] || [])));
+  const pointParts: Record<string, (Paragraph | Table)[]> = {};
   customOf(st)
     .filter(customFilled)
-    .forEach((c, i) => {
+    .forEach(c => {
+      const key = `c:${c.id}`;
       const title = c.title.trim() || 'Notes';
-      body.push(...sectionTitle(no(), title, title.toUpperCase(), o.projectName, i === 0));
-      if (i) body.splice(body.length - 2, 0, p('', { after: 200 }));
-      body.push(...lines(c.text));
-      body.push(...addOns(c.table, c.photos));
+      const own = key === firstOn || pointStartsPage(st, c);
+      pointParts[key] = [
+        ...(own ? [] : [p('', { after: 200 })]),
+        ...sectionTitle(numsAll[key], title, title.toUpperCase(), o.projectName, own),
+        ...lines(c.text),
+        ...addOns(c.table, c.photos),
+      ];
     });
+  full.forEach(k => body.push(...((isPointKey(k) ? pointParts[k] : parts[k as SectionKey]) || [])));
   body.push(
     p(
       t(

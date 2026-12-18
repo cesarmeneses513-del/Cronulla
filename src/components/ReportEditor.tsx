@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu, Lock } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu, Lock, Plus } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import {
@@ -28,13 +28,16 @@ import {
   MATRIX_PARTS,
   matrixPartsOf,
   numbersOf,
-  orderOf,
+  fullOrderOf,
+  numbersAll,
+  isPointKey,
+  customFilled,
+  type CustomSection,
   workedIn,
 } from '../lib/progressReport';
 import { SavedReport, updateReport } from '../lib/progressReports';
-import { ReportCustomPoints } from './ReportCustomPoints';
 import { RichTextarea } from './RichTextarea';
-import { SectionAddOns } from './ReportCustomPoints';
+import { SectionAddOns, Point, newId } from './ReportCustomPoints';
 import { useDragReorder } from '../lib/useDragReorder';
 
 // A report open in the editor: the settings on the left, the report as it will come out on the
@@ -136,9 +139,28 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
   const [openOpts, setOpenOpts] = useState<SectionKey | null>(null);
   const [openCover, setOpenCover] = useState(false);
   // Sections 01–07 in the chosen order; moving one swaps it with its neighbour.
-  const order = orderOf(settings);
   const nums = numbersOf(settings);
-  const drag = useDragReorder(order, o => setSettings({ order: o }), 'sections');
+  // Sections and extra points in one list, in the report's order.
+  const full = fullOrderOf(settings);
+  const numsAll = numbersAll(settings);
+  const points = customOf(settings);
+  const drag = useDragReorder(full, o => setSettings({ order: o }), 'sections');
+  // Photo uploads may finish one after the other: each change applies to the newest settings.
+  const updatePoint = (id: string, c: CustomSection) =>
+    setR(x => {
+      const cur = fullSettings(x.settings);
+      return { ...x, settings: { ...cur, custom: customOf(cur).map(p => (p.id === id ? c : p)) } };
+    });
+  const removePoint = (id: string) =>
+    setR(x => {
+      const cur = fullSettings(x.settings);
+      return { ...x, settings: { ...cur, custom: customOf(cur).filter(p => p.id !== id), order: fullOrderOf(cur).filter(k => k !== `c:${id}`) } };
+    });
+  const addPoint = () => {
+    const id = newId();
+    setSettings({ custom: [...points, { id, title: '', text: '' }], order: [...full, `c:${id}`] });
+  };
+  const firstPointId = points.find(customFilled)?.id;
 
   // ── Saving: a moment after the last change (and when leaving).
   const [save, setSave] = useState<'saved' | 'saving' | 'error' | 'missing'>('saved');
@@ -539,7 +561,24 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
               </div>
               )}
             </div>
-            {order.map((key, i) => {
+            {full.map((key, i) => {
+              if (isPointKey(key)) {
+                const c = points.find(p => `c:${p.id}` === key);
+                if (!c) return null;
+                return (
+                  <Point
+                    key={key}
+                    c={c}
+                    number={numsAll[key] || '—'}
+                    handle={drag.handleProps(i)}
+                    row={drag.rowProps(i)}
+                    active={drag.dragging === i}
+                    newPageDefault={firstPointId === c.id}
+                    onChange={x => updatePoint(c.id, x)}
+                    onRemove={() => removePoint(c.id)}
+                  />
+                );
+              }
               const s = SECTIONS.find(x => x.key === key)!;
               const on = settings.sections[s.key];
               return (
@@ -933,13 +972,16 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                 </div>
               );
             })}
+            <div className="px-3 py-3">
+              <button
+                onClick={addPoint}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 border border-dashed border-blue-300 rounded-lg hover:bg-blue-50"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {t('Añadir punto nuevo')}
+              </button>
+            </div>
           </div>
-
-          <ReportCustomPoints
-            points={customOf(settings)}
-            firstNumber={Object.keys(nums).length + 1}
-            onChange={custom => setSettings({ custom })}
-          />
           </fieldset>
         </div>
 

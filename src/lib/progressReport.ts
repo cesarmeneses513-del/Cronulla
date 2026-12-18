@@ -122,8 +122,8 @@ export interface ReportSettings {
   texts: Partial<Record<SectionKey, string>>;
   // Whether a section starts on a new page (missing: as usual, see DEFAULT_BREAKS).
   breaks: Partial<Record<SectionKey, boolean>>;
-  // The order of sections 01–07 (missing: the usual one).
-  order?: SectionKey[];
+  // The order of the sections and the extra points ('c:<id>'), mixed (missing: the usual one, points at the end).
+  order?: string[];
   // What section 04 shows for each stage (missing: everything); stagePartsBy: one stage's own choice.
   stageParts?: Partial<Record<StagePart, boolean>>;
   stagePartsBy?: Record<string, Partial<Record<StagePart, boolean>>>;
@@ -287,6 +287,8 @@ export interface CustomSection {
   // First row: the column titles.
   table?: string[][];
   photos?: string[];
+  // Starts on a new page (missing: only the first point does).
+  newPage?: boolean;
 }
 // The points added by hand (reports from before them: their Programme / Next period / Risks texts).
 export const customOf = (s?: Partial<ReportSettings>): CustomSection[] =>
@@ -297,17 +299,46 @@ const hasRows = (t?: string[][]) => !!t && t.some(r => r.some(c => c.trim()));
 export const customFilled = (c: CustomSection) => !!(c.title.trim() || c.text.trim() || hasRows(c.table) || c.photos?.length);
 // The sections in the order chosen (any missing one goes at the end, in its usual place).
 export const orderOf = (s?: Partial<ReportSettings>): SectionKey[] => {
-  const chosen = (s?.order || []).filter((k, i, a) => SECTION_KEYS.includes(k) && a.indexOf(k) === i);
+  const chosen = (s?.order || []).filter((k, i, a): k is SectionKey => SECTION_KEYS.includes(k as SectionKey) && a.indexOf(k) === i);
   return [...chosen, ...SECTION_KEYS.filter(k => !chosen.includes(k))];
 };
-// Each section's number in the report (only those in it, in the chosen order).
-export const numbersOf = (s: ReportSettings): Partial<Record<SectionKey, string>> => {
-  const out: Partial<Record<SectionKey, string>> = {};
-  orderOf(s)
-    .filter(k => s.sections[k])
-    .forEach((k, i) => (out[k] = String(i + 1).padStart(2, '0')));
+export const isPointKey = (k: string) => k.startsWith('c:');
+// Sections and extra points together, in the order chosen: a missing section goes after the last
+// section, a missing point at the end.
+export const fullOrderOf = (s?: Partial<ReportSettings>): string[] => {
+  const points = customOf(s).map(c => `c:${c.id}`);
+  const valid = new Set<string>([...SECTION_KEYS, ...points]);
+  const out = (s?.order || []).filter((k, i, a) => valid.has(k) && a.indexOf(k) === i);
+  SECTION_KEYS.forEach(k => {
+    if (out.includes(k)) return;
+    let at = -1;
+    out.forEach((x, i) => !isPointKey(x) && (at = i));
+    out.splice(at + 1, 0, k);
+  });
+  points.forEach(k => !out.includes(k) && out.push(k));
   return out;
 };
+// What is in the report (sections switched on, points with something in them), with its number.
+export const numbersAll = (s: ReportSettings): Record<string, string> => {
+  const byId = new Map(customOf(s).map(c => [`c:${c.id}`, c]));
+  const out: Record<string, string> = {};
+  let n = 0;
+  fullOrderOf(s).forEach(k => {
+    const shown = isPointKey(k) ? !!byId.get(k) && customFilled(byId.get(k)!) : s.sections[k as SectionKey];
+    if (shown) out[k] = String(++n).padStart(2, '0');
+  });
+  return out;
+};
+// Each section's number in the report (only those in it, in the chosen order, points included).
+export const numbersOf = (s: ReportSettings): Partial<Record<SectionKey, string>> => {
+  const all = numbersAll(s);
+  const out: Partial<Record<SectionKey, string>> = {};
+  SECTION_KEYS.forEach(k => all[k] && (out[k] = all[k]));
+  return out;
+};
+// Whether a point starts a page: its own choice, otherwise only the first point does.
+export const pointStartsPage = (s: Partial<ReportSettings> | undefined, c: CustomSection) =>
+  c.newPage ?? customOf(s).filter(customFilled)[0]?.id === c.id;
 export const DEFAULT_BREAKS: Record<SectionKey, boolean> = {
   overview: true,
   summary: false,
@@ -523,16 +554,15 @@ export function buildReportHtml(o0: ReportOptions): string {
   const on = st.sections;
   // Sections are numbered in the order they appear (a section left out doesn't leave a gap).
   const order = orderOf(st);
+  const full = fullOrderOf(st);
+  const numsAll = numbersAll(st);
   const nums = numbersOf(st);
-  // The free-text sections are numbered after the others.
-  let secNo = Object.keys(nums).length;
-  const no = () => String(++secNo).padStart(2, '0');
   const auto = autoTexts(o);
   const paras = textHtml;
   const text = (k: SectionKey) => paras(sectionText(o, auto, k));
   // Each section is its own block; one that doesn't start a page carries on under the one before.
   // (The first one after the cover always starts its own page.)
-  const firstOn = order.find(k => on[k]);
+  const firstOn: string | undefined = full.find(k => !!numsAll[k]);
   const open = (k: SectionKey, extra = '') => {
     const cont = k !== firstOn && !startsPage(o, k);
     return `<section class="page${extra}${cont ? ' cont' : ''}">`;
@@ -790,16 +820,20 @@ export function buildReportHtml(o0: ReportOptions): string {
     </tbody></table>
     <p class="note">In progress = During photograph on file, no After yet. Completed = After photograph on file. Progress = share completed${st.noQuantities ? ' of the number of defects' : ' — of the quantity where the type is measured, otherwise of the number of defects'}.</p></section>`;
   take('byType');
-  html = cover + order.map(k => parts[k] || '').join('');
   const closing = `<p class="note">This report has been prepared by CPR Group Australia Pty Ltd using data from the CPR Inspection Gallery. All defect records, repair evidence and inspection data referenced herein are stored and accessible in the system.</p>`;
 
-  // ── Points added by hand (only those with something in them); the closing note goes at the very end.
+  // ── Points added by hand (only those with something in them), among the sections in the chosen
+  // order; the closing note goes at the very end.
+  const pointParts: Record<string, string> = {};
   customOf(st)
     .filter(customFilled)
-    .forEach((c, i) => {
+    .forEach(c => {
+      const key = `c:${c.id}`;
       const title = c.title.trim() || 'Notes';
-      html += `<section class="page${i ? ' cont' : ''}">${header(title.toUpperCase())}<h3><i>${no()}</i> ${esc(title)}</h3>${paras(c.text)}${addOns(c.table, c.photos)}</section>`;
+      const cont = key !== firstOn && !pointStartsPage(st, c);
+      pointParts[key] = `<section class="page${cont ? ' cont' : ''}">${header(title.toUpperCase())}<h3><i>${numsAll[key]}</i> ${esc(title)}</h3>${paras(c.text)}${addOns(c.table, c.photos)}</section>`;
     });
+  html = cover + full.map(k => (isPointKey(k) ? pointParts[k] : parts[k as SectionKey]) || '').join('');
   html += `<section class="page cont">${closing}</section>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Progress Report ${esc(o.reportNumber)} – ${esc(o.projectName)}</title><style>${CSS}</style></head>
@@ -863,7 +897,8 @@ const PAGINATE = `
     });
     src.remove();
     // On a phone the A4 sheets are shrunk to the screen's width (only on screen, not when printed).
-    function fit(){var s=Math.min(1,(document.documentElement.clientWidth-16)/794);document.documentElement.style.setProperty('--fit',String(s));}
+    // Scaled down to the window without changing the layout (zoom would re-wrap the text and cut the end of full pages).
+    function fit(){var s=Math.min(1,(document.documentElement.clientWidth-16)/794);document.documentElement.style.setProperty('--fit',String(s));out.style.marginBottom=(-(1-s)*out.offsetHeight)+'px';out.style.marginLeft=Math.max(0,(document.documentElement.clientWidth-794*s)/2)+'px';}
     fit();window.addEventListener('resize',fit);
     if(window.parent===window)setTimeout(function(){window.print();},300);
   }
@@ -930,5 +965,5 @@ table.evidence{width:100%;border-collapse:collapse}.evidence th{background:#1118
 .evidence tr{page-break-inside:avoid}figure{margin:0 0 5px}.cpics{display:flex;gap:4mm;margin:3mm 0}.cpics img{width:calc(50% - 2mm);height:62mm;object-fit:cover;border-radius:5px}figure img{width:100%;height:30mm;object-fit:cover;border-radius:5px;display:block}
 figcaption{font-size:7.5px;color:#6b7280;margin-top:1px}.new{display:inline-block;background:#3b5bdb;color:#fff;font-size:6.5px;padding:1px 6px;border-radius:7px;margin-top:2px;letter-spacing:.06em}
 .empty{height:30mm;border-radius:5px;background:#f3f4f6;color:#9ca3af;font-size:7.5px;display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.06em}
-@media screen{body{background:#e5e7eb;padding:12px 0}#out{zoom:var(--fit,1)}.sheet{margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.15)}}
+@media screen{body{background:#e5e7eb;padding:12px 0}#out{transform:scale(var(--fit,1));transform-origin:0 0;width:794px}@media print{#out{transform:none!important;margin:0!important;width:auto!important}}.sheet{margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.15)}}
 `;

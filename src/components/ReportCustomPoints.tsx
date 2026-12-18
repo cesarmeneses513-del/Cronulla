@@ -10,7 +10,7 @@ import { RichTextarea } from './RichTextarea';
 // table and photos.
 
 const field = 'w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 bg-white';
-const newId = () => Math.random().toString(36).slice(2, 10);
+export const newId = () => Math.random().toString(36).slice(2, 10);
 
 const TableEditor: React.FC<{ rows: string[][]; onChange: (rows: string[][] | undefined) => void }> = ({ rows, onChange }) => {
   const { t } = useI18n();
@@ -75,15 +75,17 @@ const TableEditor: React.FC<{ rows: string[][]; onChange: (rows: string[][] | un
   );
 };
 
-const Point: React.FC<{
+export const Point: React.FC<{
   c: CustomSection;
   number: string;
   handle: React.HTMLAttributes<HTMLSpanElement>;
   row: Record<string, unknown>;
   active: boolean;
+  // Starts on a new page when the point doesn't say.
+  newPageDefault?: boolean;
   onChange: (c: CustomSection) => void;
   onRemove: () => void;
-}> = ({ c, number, handle, row, active, onChange, onRemove }) => {
+}> = ({ c, number, handle, row, active, newPageDefault = false, onChange, onRemove }) => {
   const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
@@ -107,7 +109,7 @@ const Point: React.FC<{
   };
   const btn = 'inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50';
   return (
-    <div {...row} className={`px-3 py-3 border-t border-slate-100 transition-colors ${active ? 'bg-blue-50' : ''}`}>
+    <div {...row} className={`px-3 py-3 border-b border-slate-100 transition-colors ${active ? 'bg-blue-50' : 'bg-amber-50/30'}`}>
       <div className="flex items-center gap-2 mb-2">
         <span {...handle} title={t('Arrastra para mover')} className="p-1 -m-1 text-slate-400 hover:text-slate-700 select-none">
           <Menu className="w-4 h-4" />
@@ -123,6 +125,10 @@ const Point: React.FC<{
         </button>
       </div>
       <div className="ml-11">
+        <label className="mb-1.5 flex items-center gap-1 text-[11px] text-slate-500">
+          <input type="checkbox" checked={c.newPage ?? newPageDefault} onChange={e => onChange({ ...latest.current, newPage: e.target.checked })} />
+          {t('Empieza en página nueva')}
+        </label>
         <RichTextarea value={c.text} onChange={text => onChange({ ...c, text })} rows={4} placeholder={t('Texto')} />
         {c.table && <TableEditor rows={c.table} onChange={table => onChange({ ...c, table })} />}
         {(c.photos?.length || uploading > 0) && (
