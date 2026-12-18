@@ -22,6 +22,7 @@ import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
 import {
   withCover,
   summaryRows,
+  summaryStagesOf,
   sectionTitleOf,
   tableRows,
   SECTION_KEYS,
@@ -394,11 +395,11 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
       p('', { after: 80 }),
       table([
         headRow(['STAGE', 'DEFECTS', 'BEFORE', 'DURING', 'AFTER', 'PENDING', 'RESOLVED'], w),
-        ...summaryRows(included).map(
+        ...summaryRows(included, all, summaryStagesOf(st, included, all)).map(
           r =>
             new TableRow({
               children: [
-                cell(titleCase(r.s), { bold: true, width: w[0] }),
+                cell(titleCase(r.s) + (r.whole ? ' *' : ''), { bold: true, width: w[0] }),
                 ...[r.n, r.b, r.d, r.a, r.pending].map((v, i) => cell(String(v), { align: AlignmentType.RIGHT, width: w[i + 1] })),
                 cell(`${r.p}%`, { bold: true, align: AlignmentType.RIGHT, width: w[6] }),
               ],
@@ -406,6 +407,8 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
         ),
       ])
     );
+    if (summaryRows(included, all, summaryStagesOf(st, included, all)).some(r => r.whole))
+      body.push(p(t('* Stage without defects in this issue: every defect of the stage.', { color: GREY, size: 15 }), { before: 60 }));
   }
 
   keepFrom(mark0, 'summary');

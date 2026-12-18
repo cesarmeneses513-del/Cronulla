@@ -101,6 +101,8 @@ export const makeSnapshot = (included: DefectItem[], all: DefectItem[], types: D
               heightM: d.heightM,
               linearMeters: d.linearMeters,
               quantity: d.quantity,
+              // Only which phases have a photo (section 02 by stage counts them).
+              photos: [...new Set((d.photos || []).flatMap(p => (typeof p === 'object' && p.phase ? [p.phase] : [])))].map(phase => ({ phase, url: '' })),
             } as DefectItem)
       ),
     types,
@@ -142,22 +144,32 @@ export interface ReportSettings {
   coverScope?: string;
   // Section 02 adds a table with its figures stage by stage.
   summaryByStage?: boolean;
+  // The stages of that table (missing: this period's); stages without defects this period show all of theirs.
+  summaryStages?: string[];
   // Section titles written by hand (missing or empty: the usual one).
   titles?: Partial<Record<SectionKey, string>>;
   // A table and photos added at the end of a section, as in the extra points.
   extras?: Partial<Record<SectionKey, { table?: string[][]; photos?: string[] }>>;
 }
-// Section 02 stage by stage: this issue's defects of each stage.
-export const summaryRows = (included: DefectItem[]) =>
-  [...new Set(included.map(d => d.orientation))]
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+// Section 02 stage by stage: this issue's defects of each stage; a stage with none this period
+// (added by hand) counts every defect of its own (`whole`).
+export const summaryStagesOf = (s: Partial<ReportSettings> | undefined, included: DefectItem[], all: DefectItem[]) => {
+  const period = [...new Set(included.map(d => d.orientation))];
+  const present = new Set(all.map(d => d.orientation));
+  return [...new Set(s?.summaryStages ?? period)].filter(x => present.has(x) || period.includes(x)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+};
+export const summaryRows = (included: DefectItem[], all: DefectItem[] = included, stages?: string[]) =>
+  (stages ?? [...new Set(included.map(d => d.orientation))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })))
     .map(s => {
-      const list = included.filter(d => d.orientation === s);
+      const mine = included.filter(d => d.orientation === s);
+      const whole = !mine.length;
+      const list = whole ? all.filter(d => d.orientation === s) : mine;
       const has = (d: DefectItem, ph: PhotoPhase) => photosOf(d, ph).length > 0;
       const done = list.filter(d => d.status === 'COMPLETED').length;
       const wip = list.filter(d => d.status === 'IN PROGRESS').length;
       return {
         s,
+        whole,
         n: list.length,
         b: list.filter(d => has(d, 'BEFORE')).length,
         d: list.filter(d => has(d, 'IN PROGRESS')).length,
@@ -549,9 +561,9 @@ export function buildReportHtml(o0: ReportOptions): string {
       <div class="bar"><i style="width:${pct(completed, total)}%" class="bg-g"></i><i style="width:${pct(inProgress, total)}%" class="bg-a"></i></div>
       <div class="legend"><span><em class="dot g"></em>Completed ${completed}</span><span><em class="dot a"></em>In progress ${inProgress}</span><span><em class="dot n"></em>Pending ${pending}</span><span class="r">This period: <b>${total}</b> worked · <b>${completedThis}</b> completed</span></div>
     </div>
-    ${st.summaryByStage ? `<table class="grid"><thead><tr><th>STAGE</th><th class="n">DEFECTS</th><th class="n">BEFORE</th><th class="n">DURING</th><th class="n">AFTER</th><th class="n">PENDING</th><th class="n">RESOLVED</th></tr></thead><tbody>${summaryRows(included)
-      .map(r => `<tr><td><b>${esc(titleCase(r.s))}</b></td><td class="n">${r.n}</td><td class="n">${r.b}</td><td class="n">${r.d}</td><td class="n">${r.a}</td><td class="n">${r.pending}</td><td class="n"><b>${r.p}%</b></td></tr>`)
-      .join('')}</tbody></table>` : ''}</section>`;
+    ${st.summaryByStage ? `<table class="grid"><thead><tr><th>STAGE</th><th class="n">DEFECTS</th><th class="n">BEFORE</th><th class="n">DURING</th><th class="n">AFTER</th><th class="n">PENDING</th><th class="n">RESOLVED</th></tr></thead><tbody>${summaryRows(included, all, summaryStagesOf(st, included, all))
+      .map(r => `<tr><td><b>${esc(titleCase(r.s))}${r.whole ? ' *' : ''}</b></td><td class="n">${r.n}</td><td class="n">${r.b}</td><td class="n">${r.d}</td><td class="n">${r.a}</td><td class="n">${r.pending}</td><td class="n"><b>${r.p}%</b></td></tr>`)
+      .join('')}</tbody></table>${summaryRows(included, all, summaryStagesOf(st, included, all)).some(r => r.whole) ? '<p class="note">* Stage without defects in this issue: every defect of the stage.</p>' : ''}` : ''}</section>`;
 
   take('summary');
 

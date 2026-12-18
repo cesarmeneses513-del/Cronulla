@@ -174,6 +174,7 @@ const DICT: Record<string, { en: string; fa: string }> = {
   'Editado': { en: "Edited", fa: 'ویرایش شده' },
   'Tabla y fotos al final de esta sección': { en: "Table and photos at the end of this section", fa: 'جدول و عکس‌ها در پایان این بخش' },
   'Desglose por stage': { en: "Breakdown by stage", fa: 'تفکیک بر اساس مرحله' },
+  'Los stages sin defectos en este informe muestran todos sus defectos (marcados con *).': { en: "Stages without defects in this report show all their defects (marked with *).", fa: 'مراحلی که در این گزارش نقصی ندارند، همه نقص‌های خود را نشان می‌دهند (با * مشخص شده‌اند).' },
   'Informes de avance': { en: 'Progress reports', fa: 'گزارش‌های پیشرفت' },
   'Nuevo informe': { en: 'New report', fa: 'گزارش جدید' },
   'Todavía no hay informes de este edificio.': { en: 'No reports for this building yet.', fa: 'هنوز گزارشی برای این ساختمان نیست.' },

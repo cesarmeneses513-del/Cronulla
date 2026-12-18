@@ -16,6 +16,7 @@ import {
   titleCase,
   allStagesOf,
   overallStagesOf,
+  summaryStagesOf,
   markingStagesOf,
   STAGE_PARTS,
   stagePartsOf,
@@ -263,7 +264,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
     )
       return;
     const o = build(period, included, r, settings);
-    const snapshot = toFinal ? makeSnapshot(included, o.all, o.types, overallStagesOf(settings, included, o.all)) : null;
+    const snapshot = toFinal ? makeSnapshot(included, o.all, o.types, [...overallStagesOf(settings, included, o.all), ...(settings.summaryByStage ? summaryStagesOf(settings, included, o.all) : [])]) : null;
     setFreezing(true);
     await flush();
     const res = await updateReport(r.id, { status: toFinal ? 'final' : 'draft', snapshot });
@@ -599,12 +600,51 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                       </label>
                     </div>
                   )}
-                  {s.key === 'summary' && on && openOpts === 'summary' && (
-                    <div className="ml-11 mt-2 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-2">
-                      <span className={`text-[11px] ${settings.summaryByStage ? 'text-slate-700' : 'text-slate-400'}`}>{t('Desglose por stage')}</span>
-                      <Switch on={!!settings.summaryByStage} onChange={v => setSettings({ summaryByStage: v })} />
-                    </div>
-                  )}
+                  {s.key === 'summary' && on && openOpts === 'summary' && (() => {
+                    const o = options();
+                    const every = allStagesOf(o.all);
+                    const chosen = summaryStagesOf(settings, o.included, o.all);
+                    const toggle = (stage: string) =>
+                      !(chosen.length === 1 && chosen[0] === stage) &&
+                      setSettings({ summaryStages: chosen.includes(stage) ? chosen.filter(x => x !== stage) : [...chosen, stage] });
+                    return (
+                      <div className="ml-11 mt-2 rounded-lg bg-slate-50 px-2.5 py-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-[11px] ${settings.summaryByStage ? 'text-slate-700' : 'text-slate-400'}`}>{t('Desglose por stage')}</span>
+                          <Switch on={!!settings.summaryByStage} onChange={v => setSettings({ summaryByStage: v })} />
+                        </div>
+                        {settings.summaryByStage && (
+                          <>
+                            <div className="flex items-center justify-between gap-2 mt-2 mb-1.5">
+                              <span className="text-[11px] font-medium text-slate-600">{t('Stages que se muestran')}</span>
+                              {settings.summaryStages && (
+                                <button onClick={() => setSettings({ summaryStages: undefined })} className="text-[11px] font-medium text-blue-700 hover:underline">
+                                  {t('Solo los del periodo')}
+                                </button>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {every.map(stage => {
+                                const sel = chosen.includes(stage);
+                                return (
+                                  <button
+                                    key={stage}
+                                    onClick={() => toggle(stage)}
+                                    className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                                      sel ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-500 hover:border-blue-300'
+                                    }`}
+                                  >
+                                    {titleCase(stage)}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <p className="mt-1.5 text-[10px] text-slate-400">{t('Los stages sin defectos en este informe muestran todos sus defectos (marcados con *).')}</p>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {s.key === 'overall' && on && openOpts === 'overall' && (() => {
                     const o = options();
                     const every = allStagesOf(o.all);
