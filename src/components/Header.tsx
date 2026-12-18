@@ -209,17 +209,6 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto sm:flex-wrap">
           {bell}
 
-          {onOpenHistoryAllowed && (
-          <button
-            onClick={onOpenHistory}
-            title={t('Historial de cambios')}
-            className={`${iconButton} bg-slate-100 hover:bg-slate-200`}
-          >
-            <History className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{t('Historial')}</span>
-          </button>
-          )}
-
           {!readOnly && (
           <button
             onClick={onUndo}
@@ -232,7 +221,7 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
           )}
 
-          {(onOpenImportModal || onExportCsv || onNewReport || onRenumber || onOpenUsers || showSheetLink) && (
+          {(onOpenHistoryAllowed || onOpenImportModal || onExportCsv || onNewReport || onRenumber || onOpenUsers || showSheetLink) && (
           <div ref={dataRef} className="relative flex-1 sm:flex-none">
             <button
               onClick={() => setDataOpen(o => !o)}
@@ -279,6 +268,13 @@ export const Header: React.FC<HeaderProps> = ({
                   <button onClick={() => { setDataOpen(false); onOpenUsers(); }} className={menuItem}>
                     <Users className="w-3.5 h-3.5" />
                     {t('Usuarios')}
+                  </button>
+                )}
+
+                {onOpenHistoryAllowed && (
+                  <button onClick={() => { setDataOpen(false); onOpenHistory(); }} title={t('Historial de cambios')} className={menuItem}>
+                    <History className="w-3.5 h-3.5" />
+                    {t('Historial')}
                   </button>
                 )}
 
