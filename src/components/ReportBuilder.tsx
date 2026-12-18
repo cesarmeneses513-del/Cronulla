@@ -4,8 +4,8 @@ import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import { useDefectTypes } from '../lib/defectTypes';
 import { stageImageFor } from '../data/stageImages';
-import { ReportOptions, ReportPeriod, ReportSettings, buildReportHtml, byLocation, workedIn } from '../lib/progressReport';
-import { SavedReport, deleteReport, fetchReports, fetchSnapshot, saveReport, setReportHidden } from '../lib/progressReports';
+import { ReportOptions, ReportPeriod, ReportSettings, buildReportHtml, byLocation, customFilled, customOf, workedIn } from '../lib/progressReport';
+import { SavedReport, deleteReport, fetchReports, fetchSnapshot, saveReport, setReportHidden, updateReport } from '../lib/progressReports';
 import { ReportEditor, periodOf, shortRange } from './ReportEditor';
 
 // Data → Progress report: the reports already made for the building (open again, hide), and a new
@@ -211,11 +211,26 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
       prepared_by: prepared,
       reviewed_by: reviewedBy,
     });
-    setCreating(false);
     if (!saved) {
+      setCreating(false);
       window.alert(t('No se pudo guardar el informe.'));
       return;
     }
+    // The extra points carry on from report to report: a new one starts with the latest
+    // report's (titles, texts and tables; the photos are each period's own).
+    if (!saved.settings?.custom && Array.isArray(reports)) {
+      const prev = reports
+        .filter(r => r.id !== saved.id && customOf(r.settings).some(customFilled))
+        .sort((a, b) => b.number - a.number)[0];
+      if (prev) {
+        const custom = customOf(prev.settings)
+          .filter(customFilled)
+          .map((c, i) => ({ id: `p${Date.now().toString(36)}${i}`, title: c.title, text: c.text, ...(c.table ? { table: c.table.map(row => [...row]) } : {}) }));
+        const settings = { ...(saved.settings || {}), custom };
+        if ((await updateReport(saved.id, { settings })) === 'ok') saved.settings = settings;
+      }
+    }
+    setCreating(false);
     reload();
     setView('list');
     setEditing(saved);
