@@ -139,7 +139,46 @@ export interface ReportSettings {
   coverName?: string;
   coverAddress?: string;
   coverScope?: string;
+  // Section 02 adds a table with its figures stage by stage.
+  summaryByStage?: boolean;
+  // Section titles written by hand (missing or empty: the usual one).
+  titles?: Partial<Record<SectionKey, string>>;
+  // A table and photos added at the end of a section, as in the extra points.
+  extras?: Partial<Record<SectionKey, { table?: string[][]; photos?: string[] }>>;
 }
+// Section 02 stage by stage: this issue's defects of each stage.
+export const summaryRows = (included: DefectItem[]) =>
+  [...new Set(included.map(d => d.orientation))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .map(s => {
+      const list = included.filter(d => d.orientation === s);
+      const has = (d: DefectItem, ph: PhotoPhase) => photosOf(d, ph).length > 0;
+      const done = list.filter(d => d.status === 'COMPLETED').length;
+      const wip = list.filter(d => d.status === 'IN PROGRESS').length;
+      return {
+        s,
+        n: list.length,
+        b: list.filter(d => has(d, 'BEFORE')).length,
+        d: list.filter(d => has(d, 'IN PROGRESS')).length,
+        a: list.filter(d => has(d, 'COMPLETED')).length,
+        pending: list.length - done - wip,
+        p: pct(done, list.length),
+      };
+    });
+
+export const SECTION_TITLES: Record<SectionKey, string> = {
+  overview: 'Project overview',
+  summary: 'Defect & repair register — summary',
+  work: 'Work completed this period',
+  stages: 'Stage-by-stage progress',
+  matrix: 'Defect traceability matrix — B / D / A',
+  overall: 'Overall progress status',
+  byType: 'Progress by defect type',
+};
+export const sectionTitleOf = (s: Partial<ReportSettings> | undefined, k: SectionKey) => s?.titles?.[k]?.trim() || SECTION_TITLES[k];
+// The rows of a hand-made table that have something (the first one: the column titles).
+export const tableRows = (t?: string[][]) =>
+  t && t.some(r => r.some(c => c.trim())) ? t.filter((r, i) => i === 0 || r.some(x => x.trim())) : [];
 const byStageName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 // Every stage with defects in the project, in order.
 export const allStagesOf = (all: DefectItem[]) => [...new Set(all.map(d => d.orientation).filter(Boolean))].sort(byStageName);
@@ -455,12 +494,35 @@ export function buildReportHtml(o0: ReportOptions): string {
   const cover = html;
   html = '';
   const parts: Partial<Record<SectionKey, string>> = {};
+  const T = (k: SectionKey) => sectionTitleOf(st, k);
+  // A table and photos (in the extra points and at the end of any section).
+  const addOns = (tbl?: string[][], photos: string[] = []) => {
+    const rows = tableRows(tbl);
+    const table = rows.length
+      ? `<table class="grid"><thead><tr>${rows[0].map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows
+          .slice(1)
+          .map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`)
+          .join('')}</tbody></table>`
+      : '';
+    const pics = Array.from({ length: Math.ceil(photos.length / 2) }, (_, k) =>
+      `<div class="cpics">${photos
+        .slice(k * 2, k * 2 + 2)
+        .map(u => `<img src="${esc(img(u, 640))}"/>`)
+        .join('')}</div>`
+    ).join('');
+    return table + pics;
+  };
   const take = (k: SectionKey) => {
+    const more = html ? addOns(st.extras?.[k]?.table, st.extras?.[k]?.photos) : '';
+    if (more) {
+      const at = html.lastIndexOf('</section>');
+      html = at < 0 ? html + more : html.slice(0, at) + more + html.slice(at);
+    }
     parts[k] = html;
     html = '';
   };
-  if (on.overview) html += `${open('overview')}${header('PROJECT OVERVIEW')}
-    <h3><i>${nums.overview}</i> Project overview</h3>${text('overview')}
+  if (on.overview) html += `${open('overview')}${header(T('overview').toUpperCase())}
+    <h3><i>${nums.overview}</i> ${esc(T('overview'))}</h3>${text('overview')}
     <table class="kv">
       <tr><th>PROJECT</th><td>${esc(o.projectName)} – Façade Remediation</td></tr>
       <tr><th>LOCATION</th><td>${esc(o.address || '—')}</td></tr>
@@ -468,8 +530,8 @@ export function buildReportHtml(o0: ReportOptions): string {
       <tr><th>REPORTING PERIOD</th><td>${esc(periodText)}</td></tr>
     </table></section>`;
   take('overview');
-  if (on.summary) html += `${open('summary')}${header('DEFECT & REPAIR REGISTER — SUMMARY')}
-    <h3><i>${nums.summary}</i> Defect &amp; repair register — summary</h3>
+  if (on.summary) html += `${open('summary')}${header(T('summary').toUpperCase())}
+    <h3><i>${nums.summary}</i> ${esc(T('summary'))}</h3>
     ${text('summary')}
     <div class="kpis">
       <div class="k blue"><small>TOTAL DEFECTS</small><b>${total}</b><span>Included in this issue</span></div>
@@ -482,7 +544,10 @@ export function buildReportHtml(o0: ReportOptions): string {
       <div class="bar-top"><b class="g big">${pct(completed, total)}%</b> of the defects in this issue resolved <span class="chip">▲ ${completedThis} completed this period</span></div>
       <div class="bar"><i style="width:${pct(completed, total)}%" class="bg-g"></i><i style="width:${pct(inProgress, total)}%" class="bg-a"></i></div>
       <div class="legend"><span><em class="dot g"></em>Completed ${completed}</span><span><em class="dot a"></em>In progress ${inProgress}</span><span><em class="dot n"></em>Pending ${pending}</span><span class="r">This period: <b>${total}</b> worked · <b>${completedThis}</b> completed</span></div>
-    </div></section>`;
+    </div>
+    ${st.summaryByStage ? `<table class="grid"><thead><tr><th>STAGE</th><th class="n">DEFECTS</th><th class="n">BEFORE</th><th class="n">DURING</th><th class="n">AFTER</th><th class="n">PENDING</th><th class="n">RESOLVED</th></tr></thead><tbody>${summaryRows(included)
+      .map(r => `<tr><td><b>${esc(titleCase(r.s))}</b></td><td class="n">${r.n}</td><td class="n">${r.b}</td><td class="n">${r.d}</td><td class="n">${r.a}</td><td class="n">${r.pending}</td><td class="n"><b>${r.p}%</b></td></tr>`)
+      .join('')}</tbody></table>` : ''}</section>`;
 
   take('summary');
 
@@ -494,8 +559,8 @@ export function buildReportHtml(o0: ReportOptions): string {
     return { s, list, ts, allDone };
   });
   const main = [...perStage].sort((a, b) => b.list.length - a.list.length)[0];
-  if (on.work) html += `${open('work')}${header('WORK COMPLETED THIS PERIOD')}
-    <h3><i>${nums.work}</i> Work completed this period</h3>
+  if (on.work) html += `${open('work')}${header(T('work').toUpperCase())}
+    <h3><i>${nums.work}</i> ${esc(T('work'))}</h3>
     ${text('work')}
     <h4>Summary of stages worked this period</h4>
     <table class="grid"><thead><tr><th>STAGE</th><th>WORKS CARRIED OUT THIS PERIOD</th><th class="n">DEFECTS WORKED</th><th>STATUS</th></tr></thead><tbody>
@@ -515,8 +580,8 @@ export function buildReportHtml(o0: ReportOptions): string {
   const marking = markingStagesOf(st, o.stageImage);
   const markCell = (m?: string) =>
     m ? `<figure><b>${esc(titleCase(m))}</b><img src="${esc(img(o.stageImage(m)!, 800))}"/></figure>` : '<figure class="empty"></figure>';
-  if (on.stages) html += `${open('stages', ' intro')}${header('STAGE-BY-STAGE PROGRESS')}
-    <h3><i>${stagesNo}</i> Stage-by-stage progress</h3>
+  if (on.stages) html += `${open('stages', ' intro')}${header(T('stages').toUpperCase())}
+    <h3><i>${stagesNo}</i> ${esc(T('stages'))}</h3>
     ${text('stages')}
     ${marking.length ? `<h4 class="fmk-h">Façade marking</h4>${Array.from({ length: Math.ceil(marking.length / 2) }, (_, i) => `<div class="fmk">${markCell(marking[i * 2])}${markCell(marking[i * 2 + 1])}</div>`).join('')}` : ''}`;
   const stageHidden = new Set(st.stageHidden || []);
@@ -579,8 +644,8 @@ export function buildReportHtml(o0: ReportOptions): string {
 
   // ── 05 traceability
   take('stages');
-  if (on.matrix) html += `${open('matrix')}${header('DEFECT TRACEABILITY MATRIX — B / D / A')}
-    <h3><i>${nums.matrix}</i> Defect traceability matrix — B / D / A</h3>
+  if (on.matrix) html += `${open('matrix')}${header(T('matrix').toUpperCase())}
+    <h3><i>${nums.matrix}</i> ${esc(T('matrix'))}</h3>
     ${text('matrix')}
     ${matrixPartsOf(st).kpis ? `<div class="kpis four"><div class="k blue"><b>${total}</b><small>TOTAL</small></div><div class="k green"><b>${completed}</b><small>COMPLETED</small></div><div class="k amber"><b>${inProgress}</b><small>IN PROGRESS</small></div><div class="k grey"><b>${pending}</b><small>NOT STARTED</small></div></div>` : ''}
     ${matrixPartsOf(st).table ? `<table class="grid"><thead><tr><th>DEFECT</th><th>LOCATION</th><th>DEFECT TYPE</th><th class="c">B</th><th class="c">D</th><th class="c">A</th><th>STATUS</th></tr></thead><tbody>
@@ -623,8 +688,8 @@ export function buildReportHtml(o0: ReportOptions): string {
   const qty = (v: number, unit: string) => (v && !st.noQuantities ? `<br/><span class="muted">${Math.round(v * 100) / 100} ${unit}</span>` : '');
   if (st.noQuantities) byType.forEach(r => (r.p = pct(r.done, r.n)));
   take('matrix');
-  if (on.overall) html += `${open('overall')}${header('OVERALL PROGRESS STATUS')}
-    <h3><i>${nums.overall}</i> Overall progress status</h3>
+  if (on.overall) html += `${open('overall')}${header(T('overall').toUpperCase())}
+    <h3><i>${nums.overall}</i> ${esc(T('overall'))}</h3>
     ${text('overall')}
     <table class="grid"><thead><tr><th>STAGE</th><th class="n">TOTAL</th><th class="n">RESOLVED</th><th class="n">IN PROGRESS</th><th>PROGRESS</th></tr></thead><tbody>
     ${stageAll
@@ -636,8 +701,8 @@ export function buildReportHtml(o0: ReportOptions): string {
     <tr class="tot"><td><b>All stages</b></td><td class="n"><b>${sum.n}</b></td><td class="n"><b>${sum.done}</b></td><td class="n"><b>${sum.wip}</b></td><td><div class="bar sm"><i style="width:${pct(sum.done, sum.n)}%" class="bg-g"></i><i style="width:${pct(sum.wip, sum.n)}%" class="bg-a"></i></div> <b>${pct(sum.done, sum.n)}%</b></td></tr>
     </tbody></table></section>`;
   take('overall');
-  if (on.byType) html += `${open('byType')}${header('PROGRESS BY DEFECT TYPE')}
-    <h3><i>${nums.byType}</i> Progress by defect type</h3>
+  if (on.byType) html += `${open('byType')}${header(T('byType').toUpperCase())}
+    <h3><i>${nums.byType}</i> ${esc(T('byType'))}</h3>
     ${text('byType')}
     <table class="grid"><thead><tr><th>DEFECT TYPE</th><th class="n">TOTAL IDENTIFIED</th><th class="n">IN PROGRESS</th><th class="n">COMPLETED</th><th class="n">REMAINING</th><th class="n">COMPLETED THIS PERIOD</th><th class="n">PROGRESS</th></tr></thead><tbody>
     ${byType
@@ -657,21 +722,7 @@ export function buildReportHtml(o0: ReportOptions): string {
     .filter(customFilled)
     .forEach((c, i) => {
       const title = c.title.trim() || 'Notes';
-      const rows = hasRows(c.table) ? c.table!.filter((r, ri) => ri === 0 || r.some(x => x.trim())) : [];
-      const table = rows.length
-        ? `<table class="grid"><thead><tr>${rows[0].map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows
-            .slice(1)
-            .map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`)
-            .join('')}</tbody></table>`
-        : '';
-      const photos = c.photos || [];
-      const pics = Array.from({ length: Math.ceil(photos.length / 2) }, (_, k) =>
-        `<div class="cpics">${photos
-          .slice(k * 2, k * 2 + 2)
-          .map(u => `<img src="${esc(img(u, 640))}"/>`)
-          .join('')}</div>`
-      ).join('');
-      html += `<section class="page${i ? ' cont' : ''}">${header(title.toUpperCase())}<h3><i>${no()}</i> ${esc(title)}</h3>${paras(c.text)}${table}${pics}</section>`;
+      html += `<section class="page${i ? ' cont' : ''}">${header(title.toUpperCase())}<h3><i>${no()}</i> ${esc(title)}</h3>${paras(c.text)}${addOns(c.table, c.photos)}</section>`;
     });
   html += `<section class="page cont">${closing}</section>`;
 

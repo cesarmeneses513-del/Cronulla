@@ -185,6 +185,85 @@ const Point: React.FC<{
   );
 };
 
+// A table and photos for any section (the same as in the extra points).
+export const SectionAddOns: React.FC<{
+  value: { table?: string[][]; photos?: string[] };
+  onChange: (v: { table?: string[][]; photos?: string[] }) => void;
+}> = ({ value, onChange }) => {
+  const { t } = useI18n();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(0);
+  const latest = useRef(value);
+  latest.current = value;
+  const addPhotos = async (files: FileList | null) => {
+    const list = [...(files || [])];
+    if (!list.length) return;
+    setUploading(n => n + list.length);
+    for (const f of list) {
+      try {
+        const url = await uploadPhoto(f);
+        const cur = latest.current;
+        onChange({ ...cur, photos: [...(cur.photos || []), url] });
+      } catch (e) {
+        console.error(e);
+        window.alert(t('No se pudo subir la foto.'));
+      }
+      setUploading(n => n - 1);
+    }
+  };
+  const btn = 'inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 bg-white';
+  const photos = value.photos || [];
+  return (
+    <div>
+      {value.table && <TableEditor rows={value.table} onChange={table => onChange({ ...value, table })} />}
+      {(photos.length > 0 || uploading > 0) && (
+        <div className="mt-2 grid grid-cols-3 gap-1.5">
+          {photos.map((u, i) => (
+            <div key={u + i} className="relative aspect-[4/3] rounded-md overflow-hidden bg-slate-100">
+              <img src={u} alt="" className="w-full h-full object-cover" />
+              <button
+                onClick={() => onChange({ ...value, photos: photos.filter((_, j) => j !== i) })}
+                title={t('Quitar foto')}
+                className="absolute top-1 right-1 p-0.5 rounded-full bg-black/60 text-white hover:bg-red-600"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          ))}
+          {Array.from({ length: uploading }, (_, i) => (
+            <div key={'u' + i} className="aspect-[4/3] rounded-md bg-slate-100 flex items-center justify-center">
+              <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2 mt-2">
+        {!value.table && (
+          <button onClick={() => onChange({ ...value, table: [['', '', ''], ['', '', '']] })} className={btn}>
+            <Table2 className="w-3.5 h-3.5" />
+            {t('Añadir tabla')}
+          </button>
+        )}
+        <button onClick={() => fileRef.current?.click()} className={btn}>
+          <ImagePlus className="w-3.5 h-3.5" />
+          {t('Añadir foto')}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={e => {
+            addPhotos(e.target.files);
+            e.target.value = '';
+          }}
+        />
+      </div>
+    </div>
+  );
+};
+
 export const ReportCustomPoints: React.FC<{ points: CustomSection[]; firstNumber: number; onChange: (p: CustomSection[]) => void }> = ({ points, firstNumber, onChange }) => {
   const { t } = useI18n();
   // Several photo uploads may finish one after the other: each change applies to the newest list.

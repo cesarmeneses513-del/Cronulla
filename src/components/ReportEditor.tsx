@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu, Lock, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu, Lock } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import {
@@ -28,6 +28,7 @@ import {
 import { SavedReport, updateReport } from '../lib/progressReports';
 import { ReportCustomPoints } from './ReportCustomPoints';
 import { RichTextarea } from './RichTextarea';
+import { SectionAddOns } from './ReportCustomPoints';
 import { useDragReorder } from '../lib/useDragReorder';
 
 // A report open in the editor: the settings on the left, the report as it will come out on the
@@ -125,10 +126,10 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
     else breaks[k] = v;
     setSettings({ breaks });
   };
-  const [openText, setOpenText] = useState<SectionKey | null>(null);
   const [openStageText, setOpenStageText] = useState<string | null>(null);
   // Sections 04–06: their options stay folded until "Options" is tapped.
   const [openOpts, setOpenOpts] = useState<SectionKey | null>(null);
+  const [openCover, setOpenCover] = useState(false);
   // Sections 01–07 in the chosen order; moving one swaps it with its neighbour.
   const order = orderOf(settings);
   const nums = numbersOf(settings);
@@ -470,8 +471,16 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
               <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{t('Secciones')}</p>
             </div>
             <div className="px-3 py-2 border-b border-slate-100">
-              <p className="text-sm font-semibold text-slate-900 mb-2">{t('Portada')}</p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="flex items-center gap-2">
+                <p className="flex-1 text-sm font-semibold text-slate-900">{t('Portada')}</p>
+                <button onClick={() => setOpenCover(v => !v)} className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline">
+                  <Pencil className="w-3 h-3" />
+                  {t('Editar')}
+                  {openCover ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                </button>
+              </div>
+              {openCover && (
+              <div className="grid grid-cols-2 gap-2 mt-2">
                 <label className="text-[11px] text-slate-500">
                   {t('Número de informe')}
                   <input
@@ -523,6 +532,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                   );
                 })()}
               </div>
+              )}
             </div>
             {order.map((key, i) => {
               const s = SECTIONS.find(x => x.key === key)!;
@@ -544,34 +554,30 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                   {on && (
                     <div className="ml-11 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button
-                        onClick={() => setOpenText(k => (k === s.key ? null : s.key))}
+                        onClick={() => setOpenOpts(k => (k === s.key ? null : s.key))}
                         className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
                       >
                         <Pencil className="w-3 h-3" />
-                        {settings.texts[s.key] !== undefined ? t('Texto editado') : t('Editar texto')}
+                        {t('Editar')}
+                        {openOpts === s.key ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
                       </button>
-                      {(s.key === 'stages' || s.key === 'matrix' || s.key === 'overall') && (
-                        <button
-                          onClick={() => setOpenOpts(k => (k === s.key ? null : s.key))}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
-                        >
-                          <SlidersHorizontal className="w-3 h-3" />
-                          {t('Opciones')}
-                          {openOpts === s.key ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-                        </button>
+                      {openOpts !== s.key && (settings.texts[s.key] !== undefined || settings.titles?.[s.key]?.trim() || settings.extras?.[s.key]?.table || settings.extras?.[s.key]?.photos?.length) && (
+                        <span className="text-[10px] text-slate-400">{t('Editado')}</span>
                       )}
-                      <label className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                        <input
-                          type="checkbox"
-                          checked={settings.breaks[s.key] ?? DEFAULT_BREAKS[s.key]}
-                          onChange={e => setBreak(s.key, e.target.checked)}
-                        />
-                        {t('Empieza en página nueva')}
-                      </label>
                     </div>
                   )}
-                  {on && openText === s.key && (
+                  {on && openOpts === s.key && (
                     <div className="ml-11 mt-1.5">
+                      <label className="block text-[11px] text-slate-500 mb-1">
+                        {t('Título')}
+                        <input
+                          value={settings.titles?.[s.key] ?? ''}
+                          placeholder={s.title}
+                          onChange={e => setSettings({ titles: { ...(settings.titles || {}), [s.key]: e.target.value } })}
+                          className={field}
+                        />
+                      </label>
+                      <span className="block text-[11px] text-slate-500 mb-0.5">{t('Texto')}</span>
                       <RichTextarea
                         value={settings.texts[s.key] ?? auto[s.key]}
                         onChange={v => setText(s.key, v)}
@@ -584,6 +590,14 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                           {t('Volver al texto automático')}
                         </button>
                       )}
+                      <label className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-500">
+                        <input
+                          type="checkbox"
+                          checked={settings.breaks[s.key] ?? DEFAULT_BREAKS[s.key]}
+                          onChange={e => setBreak(s.key, e.target.checked)}
+                        />
+                        {t('Empieza en página nueva')}
+                      </label>
                     </div>
                   )}
                   {s.key === 'stages' && on && openOpts === 'stages' && (
@@ -602,6 +616,12 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                           <Switch on={stageParts[part]} onChange={v => setSettings({ stageParts: { ...stageParts, [part]: v } })} />
                         </div>
                       ))}
+                    </div>
+                  )}
+                  {s.key === 'summary' && on && openOpts === 'summary' && (
+                    <div className="ml-11 mt-2 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-2">
+                      <span className={`text-[11px] ${settings.summaryByStage ? 'text-slate-700' : 'text-slate-400'}`}>{t('Desglose por stage')}</span>
+                      <Switch on={!!settings.summaryByStage} onChange={v => setSettings({ summaryByStage: v })} />
                     </div>
                   )}
                   {s.key === 'overall' && on && openOpts === 'overall' && (() => {
@@ -770,6 +790,18 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                           ))}
                         </div>
                       )}
+                    </div>
+                  )}
+                  {on && openOpts === s.key && (
+                    <div className="ml-11 mt-2">
+                      <span className="block text-[11px] text-slate-500">{t('Tabla y fotos al final de esta sección')}</span>
+                      <SectionAddOns
+                        value={settings.extras?.[s.key] || {}}
+                        onChange={v => setR(x => {
+                          const cur = fullSettings(x.settings);
+                          return { ...x, settings: { ...cur, extras: { ...(cur.extras || {}), [s.key]: v } } };
+                        })}
+                      />
                     </div>
                   )}
                 </div>

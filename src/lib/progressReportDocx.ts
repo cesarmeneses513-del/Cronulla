@@ -21,6 +21,10 @@ import {
 import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
 import {
   withCover,
+  summaryRows,
+  sectionTitleOf,
+  tableRows,
+  SECTION_KEYS,
   coverScope,
   overallStagesOf,
   markingStagesOf,
@@ -195,6 +199,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   // Each section is made apart (dropped when left out), then put together in the chosen order.
   const parts: Partial<Record<SectionKey, (Paragraph | Table)[]>> = {};
   const keepFrom = (start: number, k: SectionKey) => {
+    if (body.length > start) body.push(...addOns(st.extras?.[k]?.table, st.extras?.[k]?.photos));
     const made = body.splice(start);
     if (on[k]) parts[k] = made;
   };
@@ -217,6 +222,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
     ...(on.stages ? markingStagesOf(st, o.stageImage).map(m => img(o.stageImage(m)!, 800)) : []),
     ...(on.stages && sp.photos ? included : []).flatMap(d => (['BEFORE', 'IN PROGRESS', 'COMPLETED'] as PhotoPhase[]).flatMap(ph => pick(d, ph).map(photoUrl))),
     ...customOf(st).flatMap(c => (c.photos || []).map(u => img(u, 640))),
+    ...SECTION_KEYS.filter(k => on[k]).flatMap(k => (st.extras?.[k]?.photos || []).map(u => img(u, 640))),
   ].filter(Boolean);
   const pics = await loadPics(urls, onProgress);
   const picture = (url: string, maxW: number, maxH = 9999) => {
@@ -224,6 +230,22 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
     if (!pic) return null;
     const k = Math.min(maxW / pic.w, maxH / pic.h);
     return new ImageRun({ type: pic.type, data: pic.data, transformation: { width: Math.round(pic.w * k), height: Math.round(pic.h * k) } });
+  };
+
+  // A table and photos (in the extra points and at the end of any section).
+  const addOns = (tbl?: string[][], photos: string[] = []): (Paragraph | Table)[] => {
+    const out: (Paragraph | Table)[] = [];
+    const rows = tableRows(tbl);
+    if (rows.length) {
+      const w = rows[0].map(() => 100 / rows[0].length);
+      out.push(
+        table([headRow(rows[0], w), ...rows.slice(1).map(r => new TableRow({ children: r.map((x, ci) => cell(x, { width: w[ci] })) }))]),
+        p('', { after: 120 })
+      );
+    }
+    const ims = photos.map(u => picture(img(u, 640), 320, 240)).filter((x): x is ImageRun => !!x);
+    for (let k = 0; k < ims.length; k += 2) out.push(p(k + 1 < ims.length ? [ims[k], t('   '), ims[k + 1]] : [ims[k]], { after: 120 }));
+    return out;
   };
 
   // ── Header and footer on every page
@@ -321,7 +343,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
 
   // ── 01 + 02
   let mark0 = body.length;
-  body.push(...sectionTitle(nums.overview || '', 'Project overview', 'PROJECT OVERVIEW', o.projectName, brk('overview')), ...text('overview'));
+  body.push(...sectionTitle(nums.overview || '', sectionTitleOf(st, 'overview'), sectionTitleOf(st, 'overview').toUpperCase(), o.projectName, brk('overview')), ...text('overview'));
   const kv = (k: string, v: string) => new TableRow({ children: [cell(k, { color: GREY, size: 15, bold: true, width: 35 }), cell(v, { width: 65 })] });
   body.push(
     table([
@@ -333,7 +355,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   );
   keepFrom(mark0, 'overview');
   mark0 = body.length;
-  body.push(...sectionTitle(nums.summary || '', 'Defect & repair register — summary', 'DEFECT & REPAIR REGISTER — SUMMARY', o.projectName, brk('summary')), ...text('summary'));
+  body.push(...sectionTitle(nums.summary || '', sectionTitleOf(st, 'summary'), sectionTitleOf(st, 'summary').toUpperCase(), o.projectName, brk('summary')), ...text('summary'));
   const nB = included.filter(d => has(d, 'BEFORE')).length;
   const nD = included.filter(d => has(d, 'IN PROGRESS')).length;
   const nA = included.filter(d => has(d, 'COMPLETED')).length;
@@ -367,12 +389,31 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
     ),
     p(t(`Completed ${completed} · In progress ${inProgress} · Pending ${pending}    This period: ${total} worked · ${completedThis} completed`, { color: '374151', size: 17 }))
   );
+  if (st.summaryByStage) {
+    const w = [28, 12, 12, 12, 12, 12, 12];
+    body.push(
+      p('', { after: 80 }),
+      table([
+        headRow(['STAGE', 'DEFECTS', 'BEFORE', 'DURING', 'AFTER', 'PENDING', 'RESOLVED'], w),
+        ...summaryRows(included).map(
+          r =>
+            new TableRow({
+              children: [
+                cell(titleCase(r.s), { bold: true, width: w[0] }),
+                ...[r.n, r.b, r.d, r.a, r.pending].map((v, i) => cell(String(v), { align: AlignmentType.RIGHT, width: w[i + 1] })),
+                cell(`${r.p}%`, { bold: true, align: AlignmentType.RIGHT, width: w[6] }),
+              ],
+            })
+        ),
+      ])
+    );
+  }
 
   keepFrom(mark0, 'summary');
 
   // ── 03
   mark0 = body.length;
-  body.push(...sectionTitle(nums.work || '', 'Work completed this period', 'WORK COMPLETED THIS PERIOD', o.projectName, brk('work')));
+  body.push(...sectionTitle(nums.work || '', sectionTitleOf(st, 'work'), sectionTitleOf(st, 'work').toUpperCase(), o.projectName, brk('work')));
   body.push(
     ...text('work'),
     p(t('Summary of stages worked this period', { bold: true, size: 20 }), { after: 80 }),
@@ -397,7 +438,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   // ── 04
   mark0 = body.length;
   const stagesNo = nums.stages || '';
-  body.push(...sectionTitle(stagesNo, 'Stage-by-stage progress', 'STAGE-BY-STAGE PROGRESS', o.projectName, brk('stages')), ...text('stages'));
+  body.push(...sectionTitle(stagesNo, sectionTitleOf(st, 'stages'), sectionTitleOf(st, 'stages').toUpperCase(), o.projectName, brk('stages')), ...text('stages'));
   // Façade marking: the chosen stages' drawings, two per row.
   const marking = markingStagesOf(st, o.stageImage);
   if (marking.length) {
@@ -550,7 +591,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
 
   // ── 05
   mark0 = body.length;
-  body.push(...sectionTitle(nums.matrix || '', 'Defect traceability matrix — B / D / A', 'DEFECT TRACEABILITY MATRIX — B / D / A', o.projectName, brk('matrix')));
+  body.push(...sectionTitle(nums.matrix || '', sectionTitleOf(st, 'matrix'), sectionTitleOf(st, 'matrix').toUpperCase(), o.projectName, brk('matrix')));
   const mp = matrixPartsOf(st);
   body.push(...text('matrix'));
   body.push(
@@ -603,7 +644,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   });
   const sum = stageAll.reduce((a, x) => ({ n: a.n + x.n, done: a.done + x.done, wip: a.wip + x.wip }), { n: 0, done: 0, wip: 0 });
   mark0 = body.length;
-  body.push(...sectionTitle(nums.overall || '', 'Overall progress status', 'OVERALL PROGRESS STATUS', o.projectName, brk('overall')));
+  body.push(...sectionTitle(nums.overall || '', sectionTitleOf(st, 'overall'), sectionTitleOf(st, 'overall').toUpperCase(), o.projectName, brk('overall')));
   body.push(
     ...text('overall'),
     table([
@@ -649,7 +690,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   mark0 = body.length;
   body.push(
     ...(brk('byType') ? [] : [p('', { after: 200 })]),
-    ...sectionTitle(nums.byType || '', 'Progress by defect type', 'PROGRESS BY DEFECT TYPE', o.projectName, brk('byType')),
+    ...sectionTitle(nums.byType || '', sectionTitleOf(st, 'byType'), sectionTitleOf(st, 'byType').toUpperCase(), o.projectName, brk('byType')),
     ...text('byType'),
     table([
       headRow(['DEFECT TYPE', 'TOTAL IDENTIFIED', 'IN PROGRESS', 'COMPLETED', 'REMAINING', 'COMPLETED THIS PERIOD', 'PROGRESS'], [24, 13, 12, 12, 12, 15, 12]),
@@ -687,19 +728,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
       body.push(...sectionTitle(no(), title, title.toUpperCase(), o.projectName, i === 0));
       if (i) body.splice(body.length - 2, 0, p('', { after: 200 }));
       body.push(...lines(c.text));
-      const rows = (c.table || []).filter((r, ri) => ri === 0 || r.some(x => x.trim()));
-      if (rows.length > 1 || rows[0]?.some(x => x.trim())) {
-        const w = rows[0].map(() => 100 / rows[0].length);
-        body.push(
-          table([
-            headRow(rows[0], w),
-            ...rows.slice(1).map(r => new TableRow({ children: r.map((x, ci) => cell(x, { width: w[ci] })) })),
-          ]),
-          p('', { after: 120 })
-        );
-      }
-      const ims = (c.photos || []).map(u => picture(img(u, 640), 320, 240)).filter((x): x is ImageRun => !!x);
-      for (let k = 0; k < ims.length; k += 2) body.push(p(k + 1 < ims.length ? [ims[k], t('   '), ims[k + 1]] : [ims[k]], { after: 120 }));
+      body.push(...addOns(c.table, c.photos));
     });
   body.push(
     p(
