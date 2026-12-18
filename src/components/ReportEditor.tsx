@@ -496,6 +496,32 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                   {t('Revisado por')}
                   <input value={r.reviewed_by} onChange={e => patch({ reviewed_by: e.target.value })} className={field} />
                 </label>
+                {(() => {
+                  const o = build(period, included, r, settings);
+                  const stages = allStagesOf(included).map(titleCase).join(' and ');
+                  return (
+                    <>
+                      <label className="col-span-2 text-[11px] text-slate-500">
+                        {t('Nombre del proyecto')}
+                        <input value={settings.coverName ?? ''} placeholder={o.projectName} onChange={e => setSettings({ coverName: e.target.value })} className={field} />
+                      </label>
+                      <label className="col-span-2 text-[11px] text-slate-500">
+                        {t('Dirección')}
+                        <input value={settings.coverAddress ?? ''} placeholder={o.address} onChange={e => setSettings({ coverAddress: e.target.value })} className={field} />
+                      </label>
+                      <label className="col-span-2 text-[11px] text-slate-500">
+                        {t('Línea bajo la dirección')}
+                        <input
+                          value={settings.coverScope ?? ''}
+                          placeholder={`Façade Remediation · ${stages || '—'}`}
+                          onChange={e => setSettings({ coverScope: e.target.value })}
+                          className={field}
+                        />
+                      </label>
+                      <p className="col-span-2 text-[10px] text-slate-400">{t('Vacío: se usa el texto automático (en gris).')}</p>
+                    </>
+                  );
+                })()}
               </div>
             </div>
             {order.map((key, i) => {

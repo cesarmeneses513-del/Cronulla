@@ -20,6 +20,8 @@ import {
 } from 'docx';
 import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
 import {
+  withCover,
+  coverScope,
   overallStagesOf,
   markingStagesOf,
   customOf,
@@ -141,7 +143,8 @@ const sectionTitle = (n: string, title: string, label: string, projectName: stri
   p([t(`${n}  `, { color: '6B7FD7', size: 36 }), t(title, { bold: true, size: 36 })], { after: 160 }),
 ];
 
-export async function buildReportDocx(o: ReportOptions, onProgress: (done: number, total: number) => void = () => {}): Promise<Blob> {
+export async function buildReportDocx(o0: ReportOptions, onProgress: (done: number, total: number) => void = () => {}): Promise<Blob> {
+  const o = withCover(o0);
   const { period, included, all, types } = o;
   const periodText = `${fmtDate(period.from)} – ${fmtDate(period.to)}`;
   const today = fmtDate(o.asOf || new Date());
@@ -303,7 +306,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
     ),
     p(t(o.projectName, { bold: true, size: 48 }), { before: 240, after: 40 }),
     p(t(o.address || '', { color: '374151', size: 20 }), { after: 40 }),
-    p(t(`Façade Remediation · ${stagesText || '—'}`, { color: '1E40AF', size: 20 }), { after: 160 })
+    p(t(coverScope(o, stagesText), { color: '1E40AF', size: 20 }), { after: 160 })
   );
   const cover = coverUrl ? picture(coverUrl, 680, 380) : null;
   if (cover) body.push(p(cover, { align: AlignmentType.CENTER, after: 160 }));

@@ -135,6 +135,10 @@ export interface ReportSettings {
   // Stages left out of section 04 (their 4.x block), and a text of its own under each stage's title.
   stageHidden?: string[];
   stageTexts?: Record<string, string>;
+  // Cover written by hand (missing or empty: the project's name, address and "Façade Remediation · stages").
+  coverName?: string;
+  coverAddress?: string;
+  coverScope?: string;
 }
 const byStageName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 // Every stage with defects in the project, in order.
@@ -372,7 +376,17 @@ export const textHtml = (s: string) =>
     )
     .join('');
 
-export function buildReportHtml(o: ReportOptions): string {
+// The project's name and address as the cover shows them (also in the headers and the overview).
+export const withCover = (o: ReportOptions): ReportOptions => ({
+  ...o,
+  projectName: o.settings?.coverName?.trim() || o.projectName,
+  address: o.settings?.coverAddress?.trim() || o.address,
+});
+export const coverScope = (o: ReportOptions, stagesText: string) =>
+  o.settings?.coverScope?.trim() || `Façade Remediation · ${stagesText || '—'}`;
+
+export function buildReportHtml(o0: ReportOptions): string {
+  const o = withCover(o0);
   const { period, included, all, types } = o;
   const periodText = `${fmtDate(period.from)} – ${fmtDate(period.to)}`;
   const today = fmtDate(o.asOf || new Date());
@@ -424,7 +438,7 @@ export function buildReportHtml(o: ReportOptions): string {
     <div class="cover-head"><h1>PROGRESS<br/>REPORT</h1><div class="period"><small>REPORTING PERIOD</small><div>${esc(periodText)}</div></div></div>
     <h2 class="proj">${esc(o.projectName)}</h2>
     <div class="addr">${esc(o.address)}</div>
-    <div class="scope">Façade Remediation · ${esc(stagesText || '—')}</div>
+    <div class="scope">${esc(coverScope(o, stagesText))}</div>
     ${o.coverUrl ? `<div class="hero"><img src="${esc(img(o.coverUrl, 1200))}"/><span>PROGRESS REPORT · ${esc(today.toUpperCase())}</span></div>` : ''}
     <div class="meta">
       <div><small>REPORTING PERIOD</small>${esc(periodText)}</div>
