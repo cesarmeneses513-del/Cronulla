@@ -29,12 +29,14 @@ interface Props {
   // Administrators: send and delete notices.
   isAdmin?: boolean;
   onOpenDefect: (defectId: string, photoUrl?: string) => void;
+  // Administrators: delete a client's comment.
+  onDeleteClientComment?: (defectId: string) => void;
   className?: string;
 }
 
 type Tab = 'all' | 'client' | 'notice';
 
-export const NotificationsBell: React.FC<Props> = ({ items, me, userId, isAdmin = false, onOpenDefect, className = '' }) => {
+export const NotificationsBell: React.FC<Props> = ({ items, me, userId, isAdmin = false, onOpenDefect, onDeleteClientComment, className = '' }) => {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('all');
@@ -237,6 +239,11 @@ export const NotificationsBell: React.FC<Props> = ({ items, me, userId, isAdmin 
                         <span className="block text-[11px] text-slate-400 mt-0.5">{rel(a.at)}</span>
                       </span>
                     </button>
+                    {a.kind === 'client' && onDeleteClientComment && a.defectId && (
+                      <button onClick={() => onDeleteClientComment(a.defectId!)} title={t('Borrar comentario del cliente')} className="m-2 p-1.5 shrink-0 text-slate-300 hover:text-rose-600 rounded-md">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {a.kind === 'notice' && isAdmin && a.noticeId != null && (
                       <button onClick={() => remove(a.noticeId!)} title={t('Eliminar')} className="m-2 p-1.5 shrink-0 text-slate-300 hover:text-rose-600 rounded-md">
                         <Trash2 className="w-3.5 h-3.5" />

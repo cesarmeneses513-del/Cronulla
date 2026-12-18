@@ -33,7 +33,7 @@ export function clientAlerts(history: HistoryRecord[], items: DefectItem[]): Ale
   history.forEach(r => {
     if (!isClientComment(r) || !r.defect_id || !r.created_at) return;
     const d = byId.get(r.defect_id);
-    if (!d || seen.has(d.id)) return; // another project or deleted; or an older comment
+    if (!d || seen.has(d.id) || !d.clientComment?.trim()) return; // another project, deleted, an older comment, or removed since
     seen.add(d.id);
     const text = String(r.details.to).trim();
     out.push({

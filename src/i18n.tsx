@@ -157,6 +157,8 @@ const DICT: Record<string, { en: string; fa: string }> = {
   'Avisos': { en: 'Notices', fa: 'اطلاعیه‌ها' },
   'Aviso de {who}': { en: 'Notice from {who}', fa: 'اطلاعیه از {who}' },
   '{who} (cliente) comentó en #{no}': { en: '{who} (client) commented on #{no}', fa: '{who} (مشتری) در #{no} نظر داد' },
+  'Borrar comentario del cliente': { en: 'Delete client comment', fa: 'حذف نظر مشتری' },
+  '¿Borrar el comentario del cliente en #{no}?': { en: 'Delete the client comment on #{no}?', fa: 'نظر مشتری در #{no} حذف شود؟' },
   'Informes de avance': { en: 'Progress reports', fa: 'گزارش‌های پیشرفت' },
   'Nuevo informe': { en: 'New report', fa: 'گزارش جدید' },
   'Todavía no hay informes de este edificio.': { en: 'No reports for this building yet.', fa: 'هنوز گزارشی برای این ساختمان نیست.' },

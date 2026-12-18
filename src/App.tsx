@@ -18,6 +18,7 @@ import { useNewVersion } from './lib/useNewVersion';
 import { usePullToRefresh, PULL_TRIGGER } from './lib/usePullToRefresh';
 import { WhatsNew } from './components/WhatsNew';
 import { lazyRetry } from './lib/lazyRetry';
+import { DeleteClientCommentContext } from './components/ClientComment';
 import { NotificationsBell } from './components/NotificationsBell';
 import { ReportBuilder } from './components/ReportBuilder';
 import { setUploadedStageImages } from './data/stageImages';
@@ -1233,6 +1234,21 @@ export default function App() {
     [account, updateItems, showToast, t]
   );
 
+  // Administrators: delete a client's comment (from the defect or the bell).
+  const handleDeleteClientComment = useCallback(
+    (itemId: string) => {
+      const item = itemsRef.current.find(i => i.id === itemId);
+      if (!item?.clientComment?.trim()) return;
+      if (!window.confirm(t('¿Borrar el comentario del cliente en #{no}?', { no: item.rowNo }))) return;
+      updateItems(
+        prev => prev.map(i => (i.id === itemId ? { ...i, clientComment: '', clientCommentBy: '', clientCommentDate: '' } : i)),
+        t('comentario del cliente')
+      );
+      showToast(t('Comentario borrado'));
+    },
+    [updateItems, showToast, t]
+  );
+
   // Handler: Open Edit Modal
   const handleOpenEdit = useCallback((item: DefectItem) => {
     setEditingItem(item);
@@ -1625,6 +1641,7 @@ export default function App() {
 
   return (
     <PermissionsContext.Provider value={can}>
+    <DeleteClientCommentContext.Provider value={effectiveRole === 'admin' && !readOnly ? handleDeleteClientComment : null}>
     <DefectTypesContext.Provider value={defectTypesValue}>
     <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col font-sans antialiased overflow-x-clip">
       {/* What changed in the last update: once per device, for the team (not clients) */}
@@ -1760,6 +1777,7 @@ export default function App() {
               userId={account?.id || null}
               isAdmin={effectiveRole === 'admin'}
               onOpenDefect={handleOpenDefectFromHistory}
+              onDeleteClientComment={effectiveRole === 'admin' && !readOnly ? handleDeleteClientComment : undefined}
             />
           ) : undefined
         }
@@ -2007,6 +2025,7 @@ export default function App() {
       </footer>
     </div>
     </DefectTypesContext.Provider>
+    </DeleteClientCommentContext.Provider>
     </PermissionsContext.Provider>
   );
 }

@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { MessageCircle, Pencil, Check, X } from 'lucide-react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { MessageCircle, Pencil, Check, X, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import { useCan } from '../lib/permissions';
+
+// Administrators: delete a client's comment (given by the app; null for everyone else).
+export const DeleteClientCommentContext = createContext<((itemId: string) => void) | null>(null);
 
 // The client's comment on a defect: shown to everyone; editable by roles with the
 // "Comentario del cliente" permission (`onSave` given). `dark` for the photo viewer.
@@ -15,6 +18,7 @@ export const ClientComment: React.FC<{
 }> = ({ item, onSave, dark = false, compact = false }) => {
   const { t } = useI18n();
   const showAuthor = useCan()('users.manage');
+  const onDelete = useContext(DeleteClientCommentContext);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(item.clientComment || '');
   useEffect(() => {
@@ -94,10 +98,23 @@ export const ClientComment: React.FC<{
           <p className="mt-0.5 font-medium whitespace-pre-wrap">{item.clientComment}</p>
         </>
       )}
-      {onSave && (
-        <button onClick={() => setEditing(true)} title={t('Editar')} className={`shrink-0 p-0.5 rounded ${chip ? '' : 'float-end -mt-5'} ${dark ? 'hover:bg-white/10' : 'hover:bg-sky-100'}`}>
-          <Pencil className="w-3 h-3" />
-        </button>
+      {(onSave || onDelete) && (
+        <span className={`shrink-0 inline-flex items-center gap-0.5 ${chip ? '' : 'float-end -mt-5'}`}>
+          {onSave && (
+            <button onClick={() => setEditing(true)} title={t('Editar')} className={`p-0.5 rounded ${dark ? 'hover:bg-white/10' : 'hover:bg-sky-100'}`}>
+              <Pencil className="w-3 h-3" />
+            </button>
+          )}
+          {onDelete && (
+            <button
+              onClick={() => onDelete(item.id)}
+              title={t('Borrar comentario del cliente')}
+              className={`p-0.5 rounded ${dark ? 'hover:bg-rose-500/20 hover:text-rose-300' : 'hover:bg-rose-100 hover:text-rose-700'}`}
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          )}
+        </span>
       )}
     </div>
   );
