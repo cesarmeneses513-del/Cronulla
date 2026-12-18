@@ -130,6 +130,8 @@ export interface ReportSettings {
   custom?: CustomSection[];
   // The stages section 06 shows (missing: those of this period's defects).
   overallStages?: string[];
+  // Section 04 opens with these stages' façade drawings side by side ("Façade marking"; missing: none).
+  markingStages?: string[];
 }
 const byStageName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 // Every stage with defects in the project, in order.
@@ -141,6 +143,10 @@ export const overallStagesOf = (s: Partial<ReportSettings> | undefined, included
   const present = new Set(all.map(d => d.orientation));
   return [...new Set(s.overallStages)].filter(x => present.has(x)).sort(byStageName);
 };
+
+// The stages of the "Façade marking" grid: those chosen that have a drawing, in order.
+export const markingStagesOf = (s: Partial<ReportSettings> | undefined, stageImage: (stage: string) => string | null): string[] =>
+  [...new Set(s?.markingStages || [])].filter(x => !!stageImage(x)).sort(byStageName);
 
 export type StagePart = 'drawing' | 'grid' | 'table' | 'photos';
 export const STAGE_PARTS: StagePart[] = ['drawing', 'grid', 'table', 'photos'];
@@ -489,9 +495,13 @@ export function buildReportHtml(o: ReportOptions): string {
   take('work');
   const stagesNo = nums.stages || '';
   const sp = stagePartsOf(st);
+  const marking = markingStagesOf(st, o.stageImage);
+  const markCell = (m?: string) =>
+    m ? `<figure><b>${esc(titleCase(m))}</b><img src="${esc(img(o.stageImage(m)!, 800))}"/></figure>` : '<figure class="empty"></figure>';
   if (on.stages) html += `${open('stages', ' intro')}${header('STAGE-BY-STAGE PROGRESS')}
     <h3><i>${stagesNo}</i> Stage-by-stage progress</h3>
-    ${text('stages')}`;
+    ${text('stages')}
+    ${marking.length ? `<h4 class="fmk-h">Façade marking</h4>${Array.from({ length: Math.ceil(marking.length / 2) }, (_, i) => `<div class="fmk">${markCell(marking[i * 2])}${markCell(marking[i * 2 + 1])}</div>`).join('')}` : ''}`;
   if (on.stages) perStage.forEach((x, si) => {
     const list = [...x.list].sort(byLocation);
     const drops = [...new Set(list.map(d => d.drop))].sort((a, b) => dropRank(a) - dropRank(b));
@@ -767,7 +777,7 @@ table.grid{width:100%;border-collapse:collapse;margin:6px 0}.grid th{font-size:8
 .mk.ok{background:#15803d}.mk.wip{background:#f59e0b}.mk.todo{background:#6b7280}
 .stage-head{background:linear-gradient(90deg,#1e3a8a,#1e40af);color:#fff;border-radius:8px;padding:12px 16px;margin:18px 0 10px;page-break-inside:avoid}
 .stage-head small{font-size:8px;letter-spacing:.12em;opacity:.8}.stage-head h3{color:#fff;margin:2px 0;font-size:18px}.stage-head span{font-size:10px;opacity:.9}
-.fcrs{text-align:center;margin:6px 0;page-break-inside:avoid}.fcrs img{max-width:100%;max-height:115mm;border-radius:6px}.fcrs small{display:block;color:#6b7280;font-size:8px;margin-top:3px}
+.fcrs{text-align:center;margin:6px 0;page-break-inside:avoid}.fcrs img{max-width:72%;max-height:78mm;border-radius:6px}.fmk-h{margin:10px 0 4px}.fmk{display:flex;gap:4mm;margin-bottom:4mm;page-break-inside:avoid}.fmk figure{flex:1;min-width:0;margin:0;border:1px solid #cbd5e1;border-radius:4px;padding:2mm 2mm 2.5mm;text-align:center}.fmk figure.empty{visibility:hidden}.fmk figure b{display:block;font-size:11px;margin-bottom:1.5mm}.fmk img{display:block;width:100%;height:56mm;object-fit:cover;border-radius:3px}.fcrs small{display:block;color:#6b7280;font-size:8px;margin-top:3px}
 table.matrix{border-collapse:collapse;margin:8px auto;page-break-inside:avoid}.matrix th,.matrix td{border:1px solid #d1d5db;padding:3px 5px;text-align:center;font-size:8.5px;min-width:30px}.matrix th{background:#f3f4f6;color:#374151}
 table.evidence{width:100%;border-collapse:collapse}.evidence th{background:#111827;color:#fff;font-size:8px;letter-spacing:.08em;text-align:left;padding:6px}
 .evidence td{vertical-align:top;padding:5px;border-bottom:1px solid #e5e7eb;width:27%}.evidence td.who{width:19%;background:#f9fafb;border-left:3px solid #1e3a8a;font-size:9.5px}

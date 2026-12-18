@@ -21,6 +21,7 @@ import {
 import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
 import {
   overallStagesOf,
+  markingStagesOf,
   customOf,
   customFilled,
   ReportOptions,
@@ -210,6 +211,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
     logoUrl,
     coverUrl,
     ...(on.stages && sp.drawing ? stages.map(fcrsUrl) : []),
+    ...(on.stages ? markingStagesOf(st, o.stageImage).map(m => img(o.stageImage(m)!, 800)) : []),
     ...(on.stages && sp.photos ? included : []).flatMap(d => (['BEFORE', 'IN PROGRESS', 'COMPLETED'] as PhotoPhase[]).flatMap(ph => pick(d, ph).map(photoUrl))),
     ...customOf(st).flatMap(c => (c.photos || []).map(u => img(u, 640))),
   ].filter(Boolean);
@@ -393,6 +395,27 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   mark0 = body.length;
   const stagesNo = nums.stages || '';
   body.push(...sectionTitle(stagesNo, 'Stage-by-stage progress', 'STAGE-BY-STAGE PROGRESS', o.projectName, brk('stages')), ...text('stages'));
+  // Façade marking: the chosen stages' drawings, two per row.
+  const marking = markingStagesOf(st, o.stageImage);
+  if (marking.length) {
+    const mk = (m?: string) => {
+      const pic = m ? picture(img(o.stageImage(m)!, 800), 300, 200) : null;
+      return new TableCell({
+        width: { size: 50, type: WidthType.PERCENTAGE },
+        children: m
+          ? [p(t(titleCase(m), { bold: true, size: 18 }), { align: AlignmentType.CENTER, after: 40 }), ...(pic ? [p(pic, { align: AlignmentType.CENTER, after: 40 })] : [])]
+          : [p('')],
+      });
+    };
+    body.push(
+      p(t('Façade marking', { bold: true, size: 22 }), { after: 80 }),
+      new Table({
+        width: { size: PAGE_W, type: WidthType.DXA },
+        rows: Array.from({ length: Math.ceil(marking.length / 2) }, (_, i) => new TableRow({ cantSplit: true, children: [mk(marking[i * 2]), mk(marking[i * 2 + 1])] })),
+      }),
+      p('', { after: 160 })
+    );
+  }
   perStage.forEach((x, si) => {
     const list = x.list;
     const drops = [...new Set(list.map(d => d.drop))].sort((a, b) => dropRank(a) - dropRank(b));
@@ -420,7 +443,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
       p('', { after: 120, pageBreak: false })
     );
     const f = fcrsUrl(x.s);
-    const fcrs = f ? picture(f, 640, 420) : null;
+    const fcrs = f ? picture(f, 460, 300) : null;
     if (fcrs && sp.drawing) body.push(p(fcrs, { align: AlignmentType.CENTER, after: 40 }), p(t(`Façade reference drawing — ${titleCase(x.s)}`, { color: GREY, size: 14 }), { align: AlignmentType.CENTER, after: 160 }));
     // Drop × level grid with the numbered defects, the defects table, the photos' heading.
     body.push(

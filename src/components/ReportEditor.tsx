@@ -16,6 +16,7 @@ import {
   titleCase,
   allStagesOf,
   overallStagesOf,
+  markingStagesOf,
   STAGE_PARTS,
   stagePartsOf,
   MATRIX_PARTS,
@@ -582,6 +583,43 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                             </button>
                           )}
                         </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {every.map(stage => {
+                            const sel = chosen.includes(stage);
+                            return (
+                              <button
+                                key={stage}
+                                onClick={() => toggle(stage)}
+                                className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                                  sel ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-500 hover:border-blue-300'
+                                }`}
+                              >
+                                {titleCase(stage)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  {s.key === 'stages' && on && (() => {
+                    const o = options();
+                    const every = allStagesOf(o.all).filter(x => !!o.stageImage(x));
+                    if (!every.length) return null;
+                    const chosen = markingStagesOf(settings, o.stageImage);
+                    const toggle = (stage: string) =>
+                      setSettings({ markingStages: chosen.includes(stage) ? chosen.filter(x => x !== stage) : [...chosen, stage] });
+                    return (
+                      <div className="ml-11 mt-2 rounded-lg bg-slate-50 px-2.5 py-2">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-[11px] font-medium text-slate-600">{t('Façade marking: dibujos de los stages')}</span>
+                          {chosen.length > 0 && (
+                            <button onClick={() => setSettings({ markingStages: [] })} className="text-[11px] font-medium text-blue-700 hover:underline">
+                              {t('Quitar todos')}
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-slate-400 mb-1.5">{t('Salen pequeños, de a dos por fila, al inicio de esta sección.')}</p>
                         <div className="flex flex-wrap gap-1.5">
                           {every.map(stage => {
                             const sel = chosen.includes(stage);
