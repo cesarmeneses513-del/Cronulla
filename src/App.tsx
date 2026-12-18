@@ -17,6 +17,7 @@ import { canonicalPerson } from './lib/people';
 import { useNewVersion } from './lib/useNewVersion';
 import { usePullToRefresh, PULL_TRIGGER } from './lib/usePullToRefresh';
 import { WhatsNew } from './components/WhatsNew';
+import { lazyRetry } from './lib/lazyRetry';
 import { NotificationsBell } from './components/NotificationsBell';
 import { ReportBuilder } from './components/ReportBuilder';
 import { setUploadedStageImages } from './data/stageImages';
@@ -43,15 +44,15 @@ import {
 import { Plus, Check, Info, AlertTriangle, Cloud, CloudOff, Loader2, Undo2, CheckSquare, Trash2, X, RefreshCw } from 'lucide-react';
 
 // Views and dialogs load the first time they're shown, so the app opens faster on phones.
-const PhotoMosaicView = lazy(() => import('./components/PhotoMosaicView').then(m => ({ default: m.PhotoMosaicView })));
-const ElevationMatrixView = lazy(() => import('./components/ElevationMatrixView').then(m => ({ default: m.ElevationMatrixView })));
-const TableView = lazy(() => import('./components/TableView').then(m => ({ default: m.TableView })));
-const PhotoLightbox = lazy(() => import('./components/PhotoLightbox').then(m => ({ default: m.PhotoLightbox })));
-const EditDefectModal = lazy(() => import('./components/EditDefectModal').then(m => ({ default: m.EditDefectModal })));
-const ImportCsvModal = lazy(() => import('./components/ImportCsvModal').then(m => ({ default: m.ImportCsvModal })));
-const UsersPanel = lazy(() => import('./components/UsersPanel').then(m => ({ default: m.UsersPanel })));
-const ExportCsvModal = lazy(() => import('./components/ExportCsvModal').then(m => ({ default: m.ExportCsvModal })));
-const HistoryPanel = lazy(() => import('./components/HistoryPanel').then(m => ({ default: m.HistoryPanel })));
+const PhotoMosaicView = lazyRetry(() => import('./components/PhotoMosaicView').then(m => ({ default: m.PhotoMosaicView })));
+const ElevationMatrixView = lazyRetry(() => import('./components/ElevationMatrixView').then(m => ({ default: m.ElevationMatrixView })));
+const TableView = lazyRetry(() => import('./components/TableView').then(m => ({ default: m.TableView })));
+const PhotoLightbox = lazyRetry(() => import('./components/PhotoLightbox').then(m => ({ default: m.PhotoLightbox })));
+const EditDefectModal = lazyRetry(() => import('./components/EditDefectModal').then(m => ({ default: m.EditDefectModal })));
+const ImportCsvModal = lazyRetry(() => import('./components/ImportCsvModal').then(m => ({ default: m.ImportCsvModal })));
+const UsersPanel = lazyRetry(() => import('./components/UsersPanel').then(m => ({ default: m.UsersPanel })));
+const ExportCsvModal = lazyRetry(() => import('./components/ExportCsvModal').then(m => ({ default: m.ExportCsvModal })));
+const HistoryPanel = lazyRetry(() => import('./components/HistoryPanel').then(m => ({ default: m.HistoryPanel })));
 
 const STORAGE_KEY = 'inspection_gallery_defects_v2';
 // The database's defects as last synced on this device, and when (see fetchDefectsDelta). One

@@ -33,7 +33,7 @@ const photosIn = (d: DefectItem, phase: PhotoPhase) =>
   (d.photos || []).filter((p): p is DefectPhoto => typeof p === 'object' && p.phase === phase);
 const newest = (ps: DefectPhoto[]) => Math.max(...ps.map(p => stamp(p) ?? 0));
 
-export const whereOf = (d: DefectItem) => `${d.orientation.replace(/^STAGE\s*/i, 'Stage ')} / D${d.drop} / L${d.level}`;
+export const whereOf = (d: DefectItem) => `${String(d.orientation || '').replace(/^STAGE\s*/i, 'Stage ')} / D${d.drop} / L${d.level}`;
 
 // Photos waiting for the next phase.
 export function pendingAlerts(items: DefectItem[], now = Date.now()): Alert[] {
@@ -63,14 +63,14 @@ export function pendingAlerts(items: DefectItem[], now = Date.now()): Alert[] {
 // What the others did lately (one alert per person, defect and day for photos).
 export function activityAlerts(history: HistoryRecord[], items: DefectItem[], me: string): Alert[] {
   const byId = new Map(items.map(d => [d.id, d]));
-  const mine = me.trim().toLowerCase();
+  const mine = (me || '').trim().toLowerCase();
   const photos = new Map<string, Alert>();
   const out: Alert[] = [];
   history.forEach(r => {
     if (!r.defect_id || !r.created_at) return;
     const d = byId.get(r.defect_id);
     if (!d) return; // another project, or deleted
-    if (mine && r.user_name.trim().toLowerCase() === mine) return;
+    if (mine && String(r.user_name || '').trim().toLowerCase() === mine) return;
     const at = new Date(r.created_at).getTime();
     const who = r.user_name || '—';
     const base = { no: d.rowNo, where: whereOf(d), defect: d.defect, who };
