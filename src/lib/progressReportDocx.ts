@@ -416,7 +416,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
       p('', { after: 160 })
     );
   }
-  perStage.forEach((x, si) => {
+  perStage.filter(x => !(st.stageHidden || []).includes(x.s)).forEach((x, si) => {
     const list = x.list;
     const drops = [...new Set(list.map(d => d.drop))].sort((a, b) => dropRank(a) - dropRank(b));
     const levels = [...new Set(list.map(d => d.level))].sort((a, b) => levelRank(b) - levelRank(a));
@@ -442,6 +442,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
       }),
       p('', { after: 120, pageBreak: false })
     );
+    if ((st.stageTexts?.[x.s] || '').trim()) body.push(...lines(st.stageTexts![x.s], 120));
     const f = fcrsUrl(x.s);
     const fcrs = f ? picture(f, 460, 300) : null;
     if (fcrs && sp.drawing) body.push(p(fcrs, { align: AlignmentType.CENTER, after: 40 }), p(t(`Façade reference drawing — ${titleCase(x.s)}`, { color: GREY, size: 14 }), { align: AlignmentType.CENTER, after: 160 }));

@@ -132,6 +132,9 @@ export interface ReportSettings {
   overallStages?: string[];
   // Section 04 opens with these stages' façade drawings side by side ("Façade marking"; missing: none).
   markingStages?: string[];
+  // Stages left out of section 04 (their 4.x block), and a text of its own under each stage's title.
+  stageHidden?: string[];
+  stageTexts?: Record<string, string>;
 }
 const byStageName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 // Every stage with defects in the project, in order.
@@ -502,7 +505,8 @@ export function buildReportHtml(o: ReportOptions): string {
     <h3><i>${stagesNo}</i> Stage-by-stage progress</h3>
     ${text('stages')}
     ${marking.length ? `<h4 class="fmk-h">Façade marking</h4>${Array.from({ length: Math.ceil(marking.length / 2) }, (_, i) => `<div class="fmk">${markCell(marking[i * 2])}${markCell(marking[i * 2 + 1])}</div>`).join('')}` : ''}`;
-  if (on.stages) perStage.forEach((x, si) => {
+  const stageHidden = new Set(st.stageHidden || []);
+  if (on.stages) perStage.filter(x => !stageHidden.has(x.s)).forEach((x, si) => {
     const list = [...x.list].sort(byLocation);
     const drops = [...new Set(list.map(d => d.drop))].sort((a, b) => dropRank(a) - dropRank(b));
     const levels = [...new Set(list.map(d => d.level))].sort((a, b) => levelRank(b) - levelRank(a));
@@ -510,6 +514,7 @@ export function buildReportHtml(o: ReportOptions): string {
     const numOf = new Map(list.map((d, i) => [d.id, i + 1]));
     html += `<div class="stage-head"><small>${Number(stagesNo)}.${si + 1} · STAGE</small><h3>${esc(titleCase(x.s))}</h3>
       <span><b>${list.length}</b> defects worked · Drops D${esc(drops[0])}–D${esc(drops[drops.length - 1])} · L${esc(levels[levels.length - 1])}–L${esc(levels[0])}</span></div>
+      ${(st.stageTexts?.[x.s] || '').trim() ? paras(st.stageTexts![x.s]) : ''}
       ${fcrs && sp.drawing ? `<div class="fcrs"><img src="${esc(img(fcrs, 1400))}"/><small>Façade reference drawing — ${esc(titleCase(x.s))}</small></div>` : ''}
       ${sp.grid ? `<table class="matrix"><thead><tr><th>Level / Drop</th>${drops.map(d => `<th>D${esc(d)}</th>`).join('')}</tr></thead><tbody>
       ${levels

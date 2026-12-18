@@ -126,6 +126,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
     setSettings({ breaks });
   };
   const [openText, setOpenText] = useState<SectionKey | null>(null);
+  const [openStageText, setOpenStageText] = useState<string | null>(null);
   // Sections 01–07 in the chosen order; moving one swaps it with its neighbour.
   const order = orderOf(settings);
   const nums = numbersOf(settings);
@@ -599,6 +600,60 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                             );
                           })}
                         </div>
+                      </div>
+                    );
+                  })()}
+                  {s.key === 'stages' && on && (() => {
+                    const o = options();
+                    const list = allStagesOf(o.included);
+                    if (!list.length) return null;
+                    const hidden = settings.stageHidden || [];
+                    const texts = settings.stageTexts || {};
+                    let n = 0;
+                    return (
+                      <div className="ml-11 mt-2 rounded-lg bg-slate-50 px-2.5 py-2 space-y-1.5">
+                        <span className="block text-[11px] font-medium text-slate-600">{t('Stages de esta sección')}</span>
+                        {list.map(stage => {
+                          const shown = !hidden.includes(stage);
+                          const no = shown ? `${Number(nums.stages || 4)}.${++n}` : '—';
+                          const count = o.included.filter(d => d.orientation === stage).length;
+                          const own = texts[stage] !== undefined && texts[stage].trim() !== '';
+                          return (
+                            <div key={stage}>
+                              <div className="flex items-center gap-2">
+                                <span className="w-7 text-[11px] font-mono text-indigo-500">{no}</span>
+                                <span className={`flex-1 text-[11px] font-semibold ${shown ? 'text-slate-800' : 'text-slate-400'}`}>
+                                  {titleCase(stage)} <span className="font-normal text-slate-400">· {t('{n} defectos', { n: count })}</span>
+                                </span>
+                                <Switch
+                                  on={shown}
+                                  onChange={v => setSettings({ stageHidden: v ? hidden.filter(x => x !== stage) : [...hidden, stage] })}
+                                />
+                              </div>
+                              {shown && (
+                                <div className="ml-9">
+                                  <button
+                                    onClick={() => setOpenStageText(k => (k === stage ? null : stage))}
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                    {own ? t('Texto editado') : t('Añadir texto')}
+                                  </button>
+                                  {openStageText === stage && (
+                                    <div className="mt-1">
+                                      <RichTextarea
+                                        value={texts[stage] || ''}
+                                        onChange={v => setSettings({ stageTexts: { ...texts, [stage]: v } })}
+                                        rows={3}
+                                        placeholder={t('Texto bajo el título de este stage (opcional).')}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     );
                   })()}
