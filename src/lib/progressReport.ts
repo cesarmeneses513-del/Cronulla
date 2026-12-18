@@ -122,8 +122,9 @@ export interface ReportSettings {
   breaks: Partial<Record<SectionKey, boolean>>;
   // The order of sections 01–07 (missing: the usual one).
   order?: SectionKey[];
-  // What section 04 shows for each stage (missing: everything).
+  // What section 04 shows for each stage (missing: everything); stagePartsBy: one stage's own choice.
   stageParts?: Partial<Record<StagePart, boolean>>;
+  stagePartsBy?: Record<string, Partial<Record<StagePart, boolean>>>;
   // What section 05 shows (missing: everything).
   matrixParts?: Partial<Record<MatrixPart, boolean>>;
   // Points added by hand at the end (title, text, a table, photos).
@@ -196,12 +197,15 @@ export const markingStagesOf = (s: Partial<ReportSettings> | undefined, stageIma
 
 export type StagePart = 'drawing' | 'grid' | 'table' | 'photos';
 export const STAGE_PARTS: StagePart[] = ['drawing', 'grid', 'table', 'photos'];
-export const stagePartsOf = (s?: Partial<ReportSettings>): Record<StagePart, boolean> => ({
-  drawing: s?.stageParts?.drawing ?? true,
-  grid: s?.stageParts?.grid ?? true,
-  table: s?.stageParts?.table ?? true,
-  photos: s?.stageParts?.photos ?? true,
-});
+export const stagePartsOf = (s?: Partial<ReportSettings>, stage?: string): Record<StagePart, boolean> => {
+  const own = (stage && s?.stagePartsBy?.[stage]) || {};
+  return {
+    drawing: own.drawing ?? s?.stageParts?.drawing ?? true,
+    grid: own.grid ?? s?.stageParts?.grid ?? true,
+    table: own.table ?? s?.stageParts?.table ?? true,
+    photos: own.photos ?? s?.stageParts?.photos ?? true,
+  };
+};
 export type MatrixPart = 'kpis' | 'table';
 export const MATRIX_PARTS: MatrixPart[] = ['kpis', 'table'];
 export const matrixPartsOf = (s?: Partial<ReportSettings>): Record<MatrixPart, boolean> => ({
@@ -576,7 +580,6 @@ export function buildReportHtml(o0: ReportOptions): string {
   // ── 04 stage by stage
   take('work');
   const stagesNo = nums.stages || '';
-  const sp = stagePartsOf(st);
   const marking = markingStagesOf(st, o.stageImage);
   const markCell = (m?: string) =>
     m ? `<figure><b>${esc(titleCase(m))}</b><img src="${esc(img(o.stageImage(m)!, 800))}"/></figure>` : '<figure class="empty"></figure>';
@@ -590,6 +593,7 @@ export function buildReportHtml(o0: ReportOptions): string {
     const drops = [...new Set(list.map(d => d.drop))].sort((a, b) => dropRank(a) - dropRank(b));
     const levels = [...new Set(list.map(d => d.level))].sort((a, b) => levelRank(b) - levelRank(a));
     const fcrs = o.stageImage(x.s);
+    const sp = stagePartsOf(st, x.s);
     const numOf = new Map(list.map((d, i) => [d.id, i + 1]));
     html += `<div class="stage-head"><small>${Number(stagesNo)}.${si + 1} · STAGE</small><h3>${esc(titleCase(x.s))}</h3>
       <span><b>${list.length}</b> defects worked · Drops D${esc(drops[0])}–D${esc(drops[drops.length - 1])} · L${esc(levels[levels.length - 1])}–L${esc(levels[0])}</span></div>

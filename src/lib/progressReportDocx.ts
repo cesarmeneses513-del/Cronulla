@@ -172,7 +172,6 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   const main = [...perStage].sort((a, b) => b.list.length - a.list.length)[0];
   const st = fullSettings(o.settings);
   const on = st.sections;
-  const sp = stagePartsOf(st);
   const order = orderOf(st);
   const nums = numbersOf(st);
   let secNo = Object.keys(nums).length;
@@ -218,9 +217,9 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   const urls = [
     logoUrl,
     coverUrl,
-    ...(on.stages && sp.drawing ? stages.map(fcrsUrl) : []),
+    ...(on.stages ? stages.filter(x => stagePartsOf(st, x).drawing).map(fcrsUrl) : []),
     ...(on.stages ? markingStagesOf(st, o.stageImage).map(m => img(o.stageImage(m)!, 800)) : []),
-    ...(on.stages && sp.photos ? included : []).flatMap(d => (['BEFORE', 'IN PROGRESS', 'COMPLETED'] as PhotoPhase[]).flatMap(ph => pick(d, ph).map(photoUrl))),
+    ...(on.stages ? included.filter(d => stagePartsOf(st, d.orientation).photos) : []).flatMap(d => (['BEFORE', 'IN PROGRESS', 'COMPLETED'] as PhotoPhase[]).flatMap(ph => pick(d, ph).map(photoUrl))),
     ...customOf(st).flatMap(c => (c.photos || []).map(u => img(u, 640))),
     ...SECTION_KEYS.filter(k => on[k]).flatMap(k => (st.extras?.[k]?.photos || []).map(u => img(u, 640))),
   ].filter(Boolean);
@@ -461,6 +460,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
     );
   }
   perStage.filter(x => !(st.stageHidden || []).includes(x.s)).forEach((x, si) => {
+    const sp = stagePartsOf(st, x.s);
     const list = x.list;
     const drops = [...new Set(list.map(d => d.drop))].sort((a, b) => dropRank(a) - dropRank(b));
     const levels = [...new Set(list.map(d => d.level))].sort((a, b) => levelRank(b) - levelRank(a));

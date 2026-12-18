@@ -97,7 +97,6 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
   const { t } = useI18n();
   const [r, setR] = useState<SavedReport>(report);
   const settings = useMemo(() => fullSettings(r.settings), [r.settings]);
-  const stageParts = stagePartsOf(settings);
   const matrixParts = matrixPartsOf(settings);
   const period = useMemo(() => periodOf(r.period_from, r.period_to), [r.period_from, r.period_to]);
   const ids = useMemo(() => new Set(r.defect_ids || []), [r.defect_ids]);
@@ -600,24 +599,6 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                       </label>
                     </div>
                   )}
-                  {s.key === 'stages' && on && openOpts === 'stages' && (
-                    <div className="ml-11 mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg bg-slate-50 px-2.5 py-2">
-                      {STAGE_PARTS.map(part => (
-                        <div key={part} className="flex items-center justify-between gap-2">
-                          <span className={`text-[11px] ${stageParts[part] ? 'text-slate-700' : 'text-slate-400'}`}>
-                            {part === 'drawing'
-                              ? t('Dibujo de fachada')
-                              : part === 'grid'
-                                ? t('Grilla drop / nivel')
-                                : part === 'table'
-                                  ? t('Tabla de defectos')
-                                  : t('Evidencia fotográfica')}
-                          </span>
-                          <Switch on={stageParts[part]} onChange={v => setSettings({ stageParts: { ...stageParts, [part]: v } })} />
-                        </div>
-                      ))}
-                    </div>
-                  )}
                   {s.key === 'summary' && on && openOpts === 'summary' && (
                     <div className="ml-11 mt-2 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-2">
                       <span className={`text-[11px] ${settings.summaryByStage ? 'text-slate-700' : 'text-slate-400'}`}>{t('Desglose por stage')}</span>
@@ -688,6 +669,34 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                                   onChange={v => setSettings({ stageHidden: v ? hidden.filter(x => x !== stage) : [...hidden, stage] })}
                                 />
                               </div>
+                              {shown && (
+                                <div className="ml-9 mt-1 mb-1 grid grid-cols-2 gap-x-3 gap-y-1">
+                                  {STAGE_PARTS.map(part => {
+                                    const parts = stagePartsOf(settings, stage);
+                                    return (
+                                      <div key={part} className="flex items-center justify-between gap-2">
+                                        <span className={`text-[11px] ${parts[part] ? 'text-slate-700' : 'text-slate-400'}`}>
+                                          {part === 'drawing'
+                                            ? t('Dibujo de fachada')
+                                            : part === 'grid'
+                                              ? t('Grilla drop / nivel')
+                                              : part === 'table'
+                                                ? t('Tabla de defectos')
+                                                : t('Evidencia fotográfica')}
+                                        </span>
+                                        <Switch
+                                          on={parts[part]}
+                                          onChange={v =>
+                                            setSettings({
+                                              stagePartsBy: { ...(settings.stagePartsBy || {}), [stage]: { ...(settings.stagePartsBy?.[stage] || {}), [part]: v } },
+                                            })
+                                          }
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
                               {shown && (
                                 <div className="ml-9">
                                   <button
