@@ -252,11 +252,14 @@ export async function clearHistory(): Promise<number> {
   return data?.length ?? 0;
 }
 
+// Each listener gets its own channel: the bell and the History panel listen at the same time, and
+// Supabase refuses a second listener on a channel already subscribed (that crashed the panel).
+let channelNo = 0;
 export function subscribeToHistory(onInsert: (record: HistoryRecord) => void): () => void {
   const client = supabase;
   if (!client) return () => {};
   const channel = client
-    .channel('history-changes')
+    .channel(`history-changes-${++channelNo}`)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: TABLE }, payload =>
       onInsert(payload.new as HistoryRecord)
     )
