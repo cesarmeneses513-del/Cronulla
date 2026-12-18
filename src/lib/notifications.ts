@@ -1,120 +1,122 @@
 import { supabase } from './supabase';
-import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
+import { DefectItem } from '../types/inspection';
 import { HistoryRecord } from './history';
 
-// The bell: photos the team still owes (a phase waiting too long for the next one) and what the
-// others did lately (photos, comments, completed and new defects), for the project open.
+// The bell: what the clients write on the defects (their comments) and the notices the
+// administrators send to the team.
 
-// A defect with a Before photo and no During after this many days (or During and no After) is due.
-export const PENDING_DAYS = 3;
-// How far back the team's activity is shown.
-const ACTIVITY_DAYS = 14;
+// How far back the clients' comments are shown.
+const CLIENT_DAYS = 60;
 const DAY = 86400000;
 
-export type AlertKind = 'pending' | 'photos' | 'comment' | 'done' | 'new';
+export type AlertKind = 'client' | 'notice';
 export interface Alert {
   id: string;
   kind: AlertKind;
   at: number; // ms
-  defectId: string;
-  photoUrl?: string;
+  defectId?: string;
+  noticeId?: number;
   // What the bell shows; built with the translations by the caller.
   data: Record<string, string | number>;
 }
 
-// Photo stamps: "dd/mm/yyyy" and "hh:mm:ss" (local time).
-const stamp = (p: DefectPhoto): number | null => {
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((p.date || '').trim());
-  if (!m) return null;
-  const [h, mi, s] = (p.time || '12:00:00').split(':').map(Number);
-  return new Date(+m[3], +m[2] - 1, +m[1], h || 0, mi || 0, s || 0).getTime();
-};
-const photosIn = (d: DefectItem, phase: PhotoPhase) =>
-  (d.photos || []).filter((p): p is DefectPhoto => typeof p === 'object' && p.phase === phase);
-const newest = (ps: DefectPhoto[]) => Math.max(...ps.map(p => stamp(p) ?? 0));
-
 export const whereOf = (d: DefectItem) => `${String(d.orientation || '').replace(/^STAGE\s*/i, 'Stage ')} / D${d.drop} / L${d.level}`;
 
-// Photos waiting for the next phase.
-export function pendingAlerts(items: DefectItem[], now = Date.now()): Alert[] {
+const isClientComment = (r: HistoryRecord) =>
+  r.action === 'edit' && r.details?.key === 'clientComment' && !!String(r.details?.to || '').trim();
+
+// The clients' comments on this project's defects (the newest per defect).
+export function clientAlerts(history: HistoryRecord[], items: DefectItem[]): Alert[] {
+  const byId = new Map(items.map(d => [d.id, d]));
+  const seen = new Set<string>();
   const out: Alert[] = [];
-  items.forEach(d => {
-    if (d.status === 'COMPLETED') return;
-    const before = photosIn(d, 'BEFORE');
-    const during = photosIn(d, 'IN PROGRESS');
-    const after = photosIn(d, 'COMPLETED');
-    const check = (from: DefectPhoto[], missing: 'during' | 'after', fromLabel: 'before' | 'during') => {
-      const last = newest(from);
-      if (!last || now - last < PENDING_DAYS * DAY) return;
-      out.push({
-        id: `pending-${missing}-${d.id}`,
-        kind: 'pending',
-        at: last + PENDING_DAYS * DAY,
-        defectId: d.id,
-        data: { no: d.rowNo, where: whereOf(d), defect: d.defect, missing, from: fromLabel, days: Math.floor((now - last) / DAY) },
-      });
-    };
-    if (before.length && !during.length && !after.length) check(before, 'during', 'before');
-    else if (during.length && !after.length) check(during, 'after', 'during');
+  history.forEach(r => {
+    if (!isClientComment(r) || !r.defect_id || !r.created_at) return;
+    const d = byId.get(r.defect_id);
+    if (!d || seen.has(d.id)) return; // another project or deleted; or an older comment
+    seen.add(d.id);
+    const text = String(r.details.to).trim();
+    out.push({
+      id: `client-${r.id}`,
+      kind: 'client',
+      at: new Date(r.created_at).getTime(),
+      defectId: d.id,
+      data: { no: d.rowNo, where: whereOf(d), defect: d.defect, who: d.clientCommentBy || r.user_name || '—', text: text.length > 140 ? `${text.slice(0, 140)}…` : text },
+    });
   });
   return out;
 }
 
-// What the others did lately (one alert per person, defect and day for photos).
-export function activityAlerts(history: HistoryRecord[], items: DefectItem[], me: string): Alert[] {
-  const byId = new Map(items.map(d => [d.id, d]));
-  const mine = (me || '').trim().toLowerCase();
-  const photos = new Map<string, Alert>();
-  const out: Alert[] = [];
-  history.forEach(r => {
-    if (!r.defect_id || !r.created_at) return;
-    const d = byId.get(r.defect_id);
-    if (!d) return; // another project, or deleted
-    if (mine && String(r.user_name || '').trim().toLowerCase() === mine) return;
-    const at = new Date(r.created_at).getTime();
-    const who = r.user_name || '—';
-    const base = { no: d.rowNo, where: whereOf(d), defect: d.defect, who };
-    if (r.action === 'photo_add') {
-      const day = r.created_at.slice(0, 10);
-      const key = `photos-${who}-${d.id}-${day}`;
-      const a = photos.get(key);
-      if (a) {
-        a.data.count = Number(a.data.count) + 1;
-        if (at > a.at) {
-          a.at = at;
-          a.photoUrl = r.details?.url;
-        }
-      } else photos.set(key, { id: key, kind: 'photos', at, defectId: d.id, photoUrl: r.details?.url, data: { ...base, count: 1 } });
-      return;
-    }
-    if (r.action === 'edit' && (r.details?.key === 'comment' || r.details?.key === 'clientComment') && String(r.details?.to || '').trim()) {
-      const text = String(r.details.to).trim();
-      out.push({ id: `comment-${r.id}`, kind: 'comment', at, defectId: d.id, data: { ...base, text: text.length > 90 ? `${text.slice(0, 90)}…` : text } });
-      return;
-    }
-    if (r.action === 'edit' && r.details?.key === 'status' && r.details?.to === 'COMPLETED') {
-      out.push({ id: `done-${r.id}`, kind: 'done', at, defectId: d.id, data: base });
-      return;
-    }
-    if (r.action === 'add') out.push({ id: `new-${r.id}`, kind: 'new', at, defectId: d.id, data: base });
-  });
-  return [...out, ...photos.values()];
-}
-
-const ACTIONS = ['photo_add', 'edit', 'add'];
-export async function fetchRecentActivity(): Promise<HistoryRecord[]> {
+export async function fetchClientComments(): Promise<HistoryRecord[]> {
   if (!supabase) return [];
-  const since = new Date(Date.now() - ACTIVITY_DAYS * DAY).toISOString();
+  const since = new Date(Date.now() - CLIENT_DAYS * DAY).toISOString();
   const { data, error } = await supabase
     .from('defect_history')
     .select('id,created_at,user_name,action,defect_id,row_no,details')
     .gte('created_at', since)
-    .in('action', ACTIONS)
+    .eq('action', 'edit')
+    .eq('details->>key', 'clientComment')
     .order('created_at', { ascending: false })
-    .limit(1000);
+    .limit(500);
   return error ? [] : (data as HistoryRecord[]);
 }
-export const isActivity = (r: HistoryRecord) => ACTIONS.includes(r.action);
+export const isClientRecord = isClientComment;
+
+// ── Notices to the team (supabase/team-notices.sql).
+export interface Notice {
+  id: number;
+  created_at: string;
+  author_name: string;
+  text: string;
+}
+export const noticeAlert = (n: Notice): Alert => ({
+  id: `notice-${n.id}`,
+  kind: 'notice',
+  at: new Date(n.created_at).getTime(),
+  noticeId: n.id,
+  data: { who: n.author_name || '—', text: n.text },
+});
+
+export async function fetchNotices(): Promise<Notice[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('team_notices')
+    .select('id,created_at,author_name,text')
+    .order('created_at', { ascending: false })
+    .limit(100);
+  return error ? [] : (data as Notice[]);
+}
+
+// 'missing': the table isn't there yet (run supabase/team-notices.sql).
+export async function sendNotice(text: string, authorName: string): Promise<Notice | 'missing' | 'error'> {
+  if (!supabase) return 'error';
+  const { data, error } = await supabase
+    .from('team_notices')
+    .insert({ text: text.trim(), author_name: authorName })
+    .select('id,created_at,author_name,text')
+    .single();
+  if (error) return /team_notices|relation|schema cache/i.test(error.message) ? 'missing' : 'error';
+  return data as Notice;
+}
+
+export async function deleteNotice(id: number): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase.from('team_notices').delete().eq('id', id);
+  return !error;
+}
+
+let channelNo = 0;
+export function subscribeToNotices(onChange: () => void): () => void {
+  const client = supabase;
+  if (!client) return () => {};
+  const channel = client
+    .channel(`team-notices-${++channelNo}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'team_notices' }, () => onChange())
+    .subscribe();
+  return () => {
+    client.removeChannel(channel);
+  };
+}
 
 // ── What each person has read (supabase/notifications.sql; on this device when it can't be saved).
 export interface ReadState {

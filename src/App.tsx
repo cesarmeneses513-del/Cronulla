@@ -1758,6 +1758,7 @@ export default function App() {
               items={items}
               me={account?.name || getStoredUserName()}
               userId={account?.id || null}
+              isAdmin={effectiveRole === 'admin'}
               onOpenDefect={handleOpenDefectFromHistory}
             />
           ) : undefined

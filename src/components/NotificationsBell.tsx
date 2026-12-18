@@ -1,79 +1,113 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Camera, CheckCircle2, Clock, MessageSquare, PlusCircle, X } from 'lucide-react';
+import { Bell, Loader2, Megaphone, MessageSquare, Send, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import { HistoryRecord, subscribeToHistory } from '../lib/history';
 import {
   Alert,
+  Notice,
   ReadState,
-  activityAlerts,
-  fetchRecentActivity,
-  isActivity,
+  clientAlerts,
+  deleteNotice,
+  fetchClientComments,
+  fetchNotices,
+  isClientRecord,
   loadReadState,
-  pendingAlerts,
+  noticeAlert,
   saveReadState,
+  sendNotice,
+  subscribeToNotices,
 } from '../lib/notifications';
 
-// The bell in the header: photos still owed and the team's latest activity, with what is new
-// marked; a tap opens the defect.
+// The bell in the header: the clients' comments on the defects and the notices the
+// administrators send to the team (administrators write them here), with what is new marked.
 
 interface Props {
   items: DefectItem[];
   me: string;
   userId: string | null;
+  // Administrators: send and delete notices.
+  isAdmin?: boolean;
   onOpenDefect: (defectId: string, photoUrl?: string) => void;
   className?: string;
 }
 
-type Tab = 'all' | 'pending' | 'activity';
+type Tab = 'all' | 'client' | 'notice';
 
-export const NotificationsBell: React.FC<Props> = ({ items, me, userId, onOpenDefect, className = '' }) => {
+export const NotificationsBell: React.FC<Props> = ({ items, me, userId, isAdmin = false, onOpenDefect, className = '' }) => {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('all');
   const [history, setHistory] = useState<HistoryRecord[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
   const [state, setState] = useState<ReadState | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
   const userKey = userId || me || 'guest';
 
   useEffect(() => {
     let alive = true;
-    fetchRecentActivity().then(h => alive && setHistory(h));
+    fetchClientComments().then(h => alive && setHistory(h));
+    fetchNotices().then(n => alive && setNotices(n));
     loadReadState(userId, userKey).then(s => alive && setState(s));
-    const off = subscribeToHistory(r => isActivity(r) && setHistory(h => [r, ...h]));
-    // Pending photos become due as time goes by.
-    const tick = window.setInterval(() => setNow(Date.now()), 10 * 60000);
+    const offHistory = subscribeToHistory(r => isClientRecord(r) && setHistory(h => [r, ...h]));
+    const offNotices = subscribeToNotices(() => fetchNotices().then(n => alive && setNotices(n)));
     return () => {
       alive = false;
-      off();
-      window.clearInterval(tick);
+      offHistory();
+      offNotices();
     };
   }, [userId, userKey]);
-  // Opening the bell brings the activity up to date.
+  // Opening the bell brings everything up to date.
   useEffect(() => {
     if (open) {
-      fetchRecentActivity().then(setHistory);
-      setNow(Date.now());
+      fetchClientComments().then(setHistory);
+      fetchNotices().then(setNotices);
     }
   }, [open]);
 
   const alerts = useMemo(
-    () => [...pendingAlerts(items, now), ...activityAlerts(history, items, me)].sort((a, b) => b.at - a.at).slice(0, 150),
-    [items, history, me, now]
+    () => [...clientAlerts(history, items), ...notices.map(noticeAlert)].sort((a, b) => b.at - a.at).slice(0, 150),
+    [items, history, notices]
   );
-  const isUnread = (a: Alert) => !!state && a.at > state.seenBefore && !state.read.includes(a.id);
+  // Your own notices are never "new" for you.
+  const isUnread = (a: Alert) => !!state && a.at > state.seenBefore && !state.read.includes(a.id) && !(a.kind === 'notice' && isAdmin && a.data.who === me);
   const unread = alerts.filter(isUnread).length;
-  const shown = alerts.filter(a => tab === 'all' || (tab === 'pending' ? a.kind === 'pending' : a.kind !== 'pending'));
+  const shown = alerts.filter(a => tab === 'all' || a.kind === tab);
 
   const update = (s: ReadState) => {
     setState(s);
     saveReadState(userId, userKey, s);
   };
   const markAll = () => update({ seenBefore: Date.now(), read: [] });
-  const openAlert = (a: Alert) => {
+  const markRead = (a: Alert) => {
     if (state && isUnread(a)) update({ ...state, read: [...state.read, a.id] });
-    setOpen(false);
-    onOpenDefect(a.defectId, a.photoUrl);
+  };
+  const openAlert = (a: Alert) => {
+    markRead(a);
+    if (a.defectId) {
+      setOpen(false);
+      onOpenDefect(a.defectId);
+    }
+  };
+
+  const send = async () => {
+    if (!draft.trim() || sending) return;
+    setSending(true);
+    setSendError('');
+    const res = await sendNotice(draft, me);
+    setSending(false);
+    if (res === 'missing') setSendError(t('Falta crear la tabla de avisos en Supabase (supabase/team-notices.sql).'));
+    else if (res === 'error') setSendError(t('No se pudo enviar el aviso. Inténtalo de nuevo.'));
+    else {
+      setDraft('');
+      setNotices(n => [res, ...n.filter(x => x.id !== res.id)]);
+    }
+  };
+  const remove = async (id: number) => {
+    if (!window.confirm(t('¿Borrar este aviso? El equipo dejará de verlo.'))) return;
+    if (await deleteNotice(id)) setNotices(n => n.filter(x => x.id !== id));
   };
 
   // Closes with Escape or a tap outside.
@@ -101,39 +135,8 @@ export const NotificationsBell: React.FC<Props> = ({ items, me, userId, onOpenDe
     return fmt.format(Math.round(diff / 86400), 'day');
   };
 
-  const phaseName = (k: string) => (k === 'before' ? t('Antes') : k === 'during' ? t('Durante') : t('Después'));
-  const text = (a: Alert): { title: string; sub: string } => {
-    const d = a.data;
-    switch (a.kind) {
-      case 'pending':
-        return {
-          title: t('#{no}: sin foto {phase} todavía — ve a {where}', { no: d.no, phase: phaseName(String(d.missing)), where: d.where }),
-          sub: t('{defect} · foto {phase} hace {n} días', { defect: d.defect, phase: phaseName(String(d.from)), n: d.days }),
-        };
-      case 'photos':
-        return {
-          title:
-            Number(d.count) === 1
-              ? t('{who} subió una foto en #{no}', { who: d.who, no: d.no })
-              : t('{who} subió {n} fotos en #{no}', { who: d.who, n: d.count, no: d.no }),
-          sub: `${d.defect} · ${d.where}`,
-        };
-      case 'comment':
-        return { title: t('Comentario nuevo de {who} en #{no}', { who: d.who, no: d.no }), sub: `“${d.text}”` };
-      case 'done':
-        return { title: t('{who} completó #{no}', { who: d.who, no: d.no }), sub: `${d.defect} · ${d.where}` };
-      default:
-        return { title: t('{who} agregó el defecto #{no}', { who: d.who, no: d.no }), sub: `${d.defect} · ${d.where}` };
-    }
-  };
-  const icon = (a: Alert) => {
-    const c = 'w-4 h-4';
-    if (a.kind === 'pending') return <Clock className={`${c} text-amber-600`} />;
-    if (a.kind === 'photos') return <Camera className={`${c} text-blue-600`} />;
-    if (a.kind === 'comment') return <MessageSquare className={`${c} text-violet-600`} />;
-    if (a.kind === 'done') return <CheckCircle2 className={`${c} text-emerald-600`} />;
-    return <PlusCircle className={`${c} text-slate-600`} />;
-  };
+  const icon = (a: Alert) =>
+    a.kind === 'notice' ? <Megaphone className="w-4 h-4 text-violet-600" /> : <MessageSquare className="w-4 h-4 text-sky-600" />;
   const tabBtn = (k: Tab, label: string, n?: number) => (
     <button
       key={k}
@@ -175,32 +178,71 @@ export const NotificationsBell: React.FC<Props> = ({ items, me, userId, onOpenDe
               </button>
             </div>
           </div>
+          {isAdmin && (
+            <div className="mx-3 mb-2">
+              <textarea
+                value={draft}
+                onChange={e => setDraft(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
+                }}
+                rows={2}
+                placeholder={t('Escribe un aviso para los trabajadores…')}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-violet-300"
+              />
+              <div className="flex items-center justify-between gap-2 mt-1">
+                <span className="text-[11px] text-rose-600">{sendError}</span>
+                <button
+                  onClick={send}
+                  disabled={!draft.trim() || sending}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-700 disabled:opacity-40 rounded-lg"
+                >
+                  {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                  {t('Enviar aviso')}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="flex gap-1 p-1 mx-3 mb-2 bg-slate-100 rounded-lg">
             {tabBtn('all', t('Todo'))}
-            {tabBtn('pending', t('Fotos pendientes'), alerts.filter(a => a.kind === 'pending').length)}
-            {tabBtn('activity', t('Actividad'))}
+            {tabBtn('client', t('Clientes'), alerts.filter(a => a.kind === 'client').length)}
+            {tabBtn('notice', t('Avisos'), alerts.filter(a => a.kind === 'notice').length)}
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto border-t border-slate-100">
             {shown.length === 0 ? (
               <p className="px-4 py-10 text-center text-sm text-slate-500">{t('No hay notificaciones.')}</p>
             ) : (
               shown.map(a => {
-                const { title, sub } = text(a);
                 const isNew = isUnread(a);
+                const d = a.data;
+                const title =
+                  a.kind === 'notice'
+                    ? t('Aviso de {who}', { who: d.who })
+                    : t('{who} (cliente) comentó en #{no}', { who: d.who, no: d.no });
                 return (
-                  <button
-                    key={a.id}
-                    onClick={() => openAlert(a)}
-                    className="w-full flex items-start gap-3 px-4 py-3 text-start border-b border-slate-50 hover:bg-slate-50"
-                  >
-                    <span className="mt-1.5 w-2 h-2 shrink-0 rounded-full" style={{ background: isNew ? '#2563eb' : 'transparent' }} />
-                    <span className="mt-0.5 shrink-0">{icon(a)}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block text-[13px] leading-snug ${isNew ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>{title}</span>
-                      <span className="block text-xs text-slate-500 truncate">{sub}</span>
-                      <span className="block text-[11px] text-slate-400 mt-0.5">{rel(a.at)}</span>
-                    </span>
-                  </button>
+                  <div key={a.id} className="flex items-start border-b border-slate-50 hover:bg-slate-50">
+                    <button onClick={() => openAlert(a)} className="flex-1 min-w-0 flex items-start gap-3 ps-4 py-3 text-start">
+                      <span className="mt-1.5 w-2 h-2 shrink-0 rounded-full" style={{ background: isNew ? '#2563eb' : 'transparent' }} />
+                      <span className="mt-0.5 shrink-0">{icon(a)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className={`block text-[13px] leading-snug ${isNew ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>{title}</span>
+                        {a.kind === 'notice' ? (
+                          <span className="block text-[13px] text-slate-700 whitespace-pre-wrap break-words mt-0.5">{d.text}</span>
+                        ) : (
+                          <>
+                            <span className="block text-xs text-slate-700 break-words">“{d.text}”</span>
+                            <span className="block text-[11px] text-slate-500 truncate">{`${d.defect} · ${d.where}`}</span>
+                          </>
+                        )}
+                        <span className="block text-[11px] text-slate-400 mt-0.5">{rel(a.at)}</span>
+                      </span>
+                    </button>
+                    {a.kind === 'notice' && isAdmin && a.noticeId != null && (
+                      <button onClick={() => remove(a.noticeId!)} title={t('Eliminar')} className="m-2 p-1.5 shrink-0 text-slate-300 hover:text-rose-600 rounded-md">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 );
               })
             )}
