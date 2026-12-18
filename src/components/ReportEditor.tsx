@@ -16,6 +16,8 @@ import {
   titleCase,
   allStagesOf,
   overallStagesOf,
+  autoStatus,
+  STATUS_CHOICES,
   summaryStagesOf,
   markingStagesOf,
   STAGE_PARTS,
@@ -679,6 +681,34 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                             );
                           })}
                         </div>
+                        <div className="flex items-center justify-between gap-2 mt-3">
+                          <span className={`text-[11px] font-medium ${settings.overallForecast ? 'text-slate-700' : 'text-slate-400'}`}>{t('Fecha estimada y estado')}</span>
+                          <Switch on={!!settings.overallForecast} onChange={v => setSettings({ overallForecast: v })} />
+                        </div>
+                        {settings.overallForecast && (
+                          <div className="mt-1.5 space-y-1">
+                            <datalist id="status-choices">
+                              {STATUS_CHOICES.map(c => (
+                                <option key={c} value={c} />
+                              ))}
+                            </datalist>
+                            {[...chosen, 'ALL'].map(stage => {
+                              const list = stage === 'ALL' ? o.all.filter(d => chosen.includes(d.orientation)) : o.all.filter(d => d.orientation === stage);
+                              const auto = autoStatus(list.length, list.filter(d => d.status === 'COMPLETED').length, list.filter(d => d.status === 'IN PROGRESS').length);
+                              const f = settings.stageForecast?.[stage] || {};
+                              const put = (p: { date?: string; status?: string }) =>
+                                setSettings({ stageForecast: { ...(settings.stageForecast || {}), [stage]: { ...f, ...p } } });
+                              return (
+                                <div key={stage} className="grid grid-cols-[4.5rem_1fr_1fr] items-center gap-1.5">
+                                  <span className="text-[11px] font-semibold text-slate-700 truncate">{stage === 'ALL' ? t('Todos') : titleCase(stage)}</span>
+                                  <input value={f.date || ''} onChange={e => put({ date: e.target.value })} placeholder={t('Fecha estimada')} className={field} />
+                                  <input value={f.status || ''} onChange={e => put({ status: e.target.value })} placeholder={auto} list="status-choices" className={field} />
+                                </div>
+                              );
+                            })}
+                            <p className="text-[10px] text-slate-400">{t('Estado vacío: se calcula solo (en gris). Puedes escribir cualquier fecha, p. ej. "Feb 2027".')}</p>
+                          </div>
+                        )}
                       </div>
                     );
                   })()}

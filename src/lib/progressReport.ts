@@ -146,6 +146,9 @@ export interface ReportSettings {
   summaryByStage?: boolean;
   // The stages of that table (missing: this period's); stages without defects this period show all of theirs.
   summaryStages?: string[];
+  // Section 06: completion date forecast and status columns, written per stage ('ALL': the total row).
+  overallForecast?: boolean;
+  stageForecast?: Record<string, { date?: string; status?: string }>;
   // Section titles written by hand (missing or empty: the usual one).
   titles?: Partial<Record<SectionKey, string>>;
   // A table and photos added at the end of a section, as in the extra points.
@@ -178,6 +181,16 @@ export const summaryRows = (included: DefectItem[], all: DefectItem[] = included
         p: pct(done, list.length),
       };
     });
+
+// A stage's status when none was written: from its numbers.
+export const autoStatus = (n: number, done: number, wip: number) =>
+  n && done === n ? 'Completed' : done || wip ? 'In progress' : 'Not started';
+export const STATUS_CHOICES = ['Completed', 'On track', 'In progress', 'Not started', 'Delayed', 'On hold'];
+const statusPill = (v: string) => {
+  const k = v.toLowerCase();
+  const cls = /complete|done/.test(k) ? 'ok' : /delay|hold|behind|risk/.test(k) ? 'bad' : /not started|pending/.test(k) ? 'todo' : 'wip';
+  return `<span class="pill ${cls}">${esc(v)}</span>`;
+};
 
 export const SECTION_TITLES: Record<SectionKey, string> = {
   overview: 'Project overview',
@@ -704,17 +717,23 @@ export function buildReportHtml(o0: ReportOptions): string {
   const qty = (v: number, unit: string) => (v && !st.noQuantities ? `<br/><span class="muted">${Math.round(v * 100) / 100} ${unit}</span>` : '');
   if (st.noQuantities) byType.forEach(r => (r.p = pct(r.done, r.n)));
   take('matrix');
+  const fc = !!st.overallForecast;
+  const fcCells = (key: string, n: number, done: number, wip: number) => {
+    if (!fc) return '';
+    const f = st.stageForecast?.[key] || {};
+    return `<td>${esc(f.date?.trim() || '—')}</td><td>${statusPill(f.status?.trim() || autoStatus(n, done, wip))}</td>`;
+  };
   if (on.overall) html += `${open('overall')}${header(T('overall').toUpperCase())}
     <h3><i>${nums.overall}</i> ${esc(T('overall'))}</h3>
     ${text('overall')}
-    <table class="grid"><thead><tr><th>STAGE</th><th class="n">TOTAL</th><th class="n">RESOLVED</th><th class="n">IN PROGRESS</th><th>PROGRESS</th></tr></thead><tbody>
+    <table class="grid"><thead><tr><th>STAGE</th><th class="n">TOTAL</th><th class="n">RESOLVED</th><th class="n">IN PROGRESS</th><th>PROGRESS</th>${fc ? '<th>COMPLETION FORECAST</th><th>STATUS</th>' : ''}</tr></thead><tbody>
     ${stageAll
       .map(
         x =>
-          `<tr><td><b>${esc(titleCase(x.s))}</b></td><td class="n">${x.n}</td><td class="n">${x.done}</td><td class="n">${x.wip}</td><td><div class="bar sm"><i style="width:${pct(x.done, x.n)}%" class="bg-g"></i><i style="width:${pct(x.wip, x.n)}%" class="bg-a"></i></div> <b>${pct(x.done, x.n)}%</b></td></tr>`
+          `<tr><td><b>${esc(titleCase(x.s))}</b></td><td class="n">${x.n}</td><td class="n">${x.done}</td><td class="n">${x.wip}</td><td><div class="bar sm"><i style="width:${pct(x.done, x.n)}%" class="bg-g"></i><i style="width:${pct(x.wip, x.n)}%" class="bg-a"></i></div> <b>${pct(x.done, x.n)}%</b></td>${fcCells(x.s, x.n, x.done, x.wip)}</tr>`
       )
       .join('')}
-    <tr class="tot"><td><b>All stages</b></td><td class="n"><b>${sum.n}</b></td><td class="n"><b>${sum.done}</b></td><td class="n"><b>${sum.wip}</b></td><td><div class="bar sm"><i style="width:${pct(sum.done, sum.n)}%" class="bg-g"></i><i style="width:${pct(sum.wip, sum.n)}%" class="bg-a"></i></div> <b>${pct(sum.done, sum.n)}%</b></td></tr>
+    <tr class="tot"><td><b>All stages</b></td><td class="n"><b>${sum.n}</b></td><td class="n"><b>${sum.done}</b></td><td class="n"><b>${sum.wip}</b></td><td><div class="bar sm"><i style="width:${pct(sum.done, sum.n)}%" class="bg-g"></i><i style="width:${pct(sum.wip, sum.n)}%" class="bg-a"></i></div> <b>${pct(sum.done, sum.n)}%</b></td>${fcCells('ALL', sum.n, sum.done, sum.wip)}</tr>
     </tbody></table></section>`;
   take('overall');
   if (on.byType) html += `${open('byType')}${header(T('byType').toUpperCase())}
@@ -857,7 +876,7 @@ p{margin:6px 0 10px;color:#374151}p.li{display:flex;gap:7px;margin:3px 0 3px 10p
 table.grid{width:100%;border-collapse:collapse;margin:6px 0}.grid th{font-size:8px;letter-spacing:.08em;color:#6b7280;text-align:left;border-bottom:1.5px solid #111827;padding:6px 5px}
 .grid td{padding:6px 5px;border-bottom:1px solid #e5e7eb;vertical-align:middle}.n{text-align:right}.c{text-align:center}
 .grid tr.band td{background:#1e3a8a;color:#fff;font-weight:700;font-size:9px;letter-spacing:.08em}.grid tr.tot td{border-top:1.5px solid #111827}
-.pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:8.5px;font-weight:700;white-space:nowrap}.pill.ok{background:#dcfce7;color:#15803d}.pill.wip{background:#fef3c7;color:#b45309}.pill.todo{background:#f3f4f6;color:#6b7280}
+.pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:8.5px;font-weight:700;white-space:nowrap}.pill.ok{background:#dcfce7;color:#15803d}.pill.wip{background:#fef3c7;color:#b45309}.pill.todo{background:#f3f4f6;color:#6b7280}.pill.bad{background:#fee2e2;color:#b91c1c}
 .tick{display:inline-flex;width:15px;height:15px;border-radius:50%;background:#15803d;color:#fff;font-size:9px;align-items:center;justify-content:center}.dash{color:#9ca3af}
 .mk{display:inline-flex;min-width:17px;height:17px;padding:0 4px;border-radius:9px;color:#fff;font-size:8.5px;font-weight:700;align-items:center;justify-content:center;margin:1px}
 .mk.ok{background:#15803d}.mk.wip{background:#f59e0b}.mk.todo{background:#6b7280}
