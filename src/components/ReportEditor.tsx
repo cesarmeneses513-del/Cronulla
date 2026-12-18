@@ -13,6 +13,9 @@ import {
   byLocation,
   fullSettings,
   makeSnapshot,
+  titleCase,
+  allStagesOf,
+  overallStagesOf,
   STAGE_PARTS,
   stagePartsOf,
   MATRIX_PARTS,
@@ -180,7 +183,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
     const o = build(period, frozen ? frozen.included : included, r, settings);
     return frozen ? { ...o, all: frozen.all, types: frozen.types?.length ? frozen.types : o.types, asOf: new Date(frozen.at) } : o;
   };
-  const auto = useMemo(() => autoTexts(options()), [period, included, settings.noQuantities]); // eslint-disable-line react-hooks/exhaustive-deps
+  const auto = useMemo(() => autoTexts(options()), [period, included, settings.noQuantities, settings.overallStages]); // eslint-disable-line react-hooks/exhaustive-deps
   const [html, setHtml] = useState(() => buildReportHtml(options()));
   const frame = useRef<HTMLIFrameElement>(null);
   const scroll = useRef(0);
@@ -256,7 +259,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
     )
       return;
     const o = build(period, included, r, settings);
-    const snapshot = toFinal ? makeSnapshot(included, o.all, o.types) : null;
+    const snapshot = toFinal ? makeSnapshot(included, o.all, o.types, overallStagesOf(settings, included, o.all)) : null;
     setFreezing(true);
     await flush();
     const res = await updateReport(r.id, { status: toFinal ? 'final' : 'draft', snapshot });
@@ -561,6 +564,43 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                       ))}
                     </div>
                   )}
+                  {s.key === 'overall' && on && (() => {
+                    const o = options();
+                    const every = allStagesOf(o.all);
+                    const chosen = overallStagesOf(settings, o.included, o.all);
+                    // At least one stage stays.
+                    const toggle = (stage: string) =>
+                      !(chosen.length === 1 && chosen[0] === stage) &&
+                      setSettings({ overallStages: chosen.includes(stage) ? chosen.filter(x => x !== stage) : [...chosen, stage] });
+                    return (
+                      <div className="ml-11 mt-2 rounded-lg bg-slate-50 px-2.5 py-2">
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-[11px] font-medium text-slate-600">{t('Stages que se muestran')}</span>
+                          {settings.overallStages && (
+                            <button onClick={() => setSettings({ overallStages: undefined })} className="text-[11px] font-medium text-blue-700 hover:underline">
+                              {t('Solo los del periodo')}
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {every.map(stage => {
+                            const sel = chosen.includes(stage);
+                            return (
+                              <button
+                                key={stage}
+                                onClick={() => toggle(stage)}
+                                className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                                  sel ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-500 hover:border-blue-300'
+                                }`}
+                              >
+                                {titleCase(stage)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {s.key === 'matrix' && on && (
                     <div className="ml-11 mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg bg-slate-50 px-2.5 py-2">
                       {MATRIX_PARTS.map(part => (

@@ -20,6 +20,7 @@ import {
 } from 'docx';
 import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
 import {
+  overallStagesOf,
   customOf,
   customFilled,
   ReportOptions,
@@ -569,7 +570,7 @@ export async function buildReportDocx(o: ReportOptions, onProgress: (done: numbe
   keepFrom(mark0, 'matrix');
 
   // ── 06 + 07
-  const stageAll = stages.map(s => {
+  const stageAll = overallStagesOf(o.settings, included, all).map(s => {
     const list = all.filter(d => d.orientation === s);
     return { s, n: list.length, done: list.filter(d => d.status === 'COMPLETED').length, wip: list.filter(d => d.status === 'IN PROGRESS').length };
   });

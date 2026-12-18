@@ -76,8 +76,9 @@ export interface ReportSnapshot {
   all: DefectItem[];
   types: DefectType[];
 }
-export const makeSnapshot = (included: DefectItem[], all: DefectItem[], types: DefectType[]): ReportSnapshot => {
-  const stages = new Set(included.map(d => d.orientation));
+export const makeSnapshot = (included: DefectItem[], all: DefectItem[], types: DefectType[], extraStages: string[] = []): ReportSnapshot => {
+  // The period's stages, and any other one section 06 shows.
+  const stages = new Set([...included.map(d => d.orientation), ...extraStages]);
   const ids = new Set(included.map(d => d.id));
   return {
     at: new Date().toISOString(),
@@ -127,7 +128,20 @@ export interface ReportSettings {
   matrixParts?: Partial<Record<MatrixPart, boolean>>;
   // Points added by hand at the end (title, text, a table, photos).
   custom?: CustomSection[];
+  // The stages section 06 shows (missing: those of this period's defects).
+  overallStages?: string[];
 }
+const byStageName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+// Every stage with defects in the project, in order.
+export const allStagesOf = (all: DefectItem[]) => [...new Set(all.map(d => d.orientation).filter(Boolean))].sort(byStageName);
+// The stages of section 06: the ones chosen (that still have defects), otherwise this period's.
+export const overallStagesOf = (s: Partial<ReportSettings> | undefined, included: DefectItem[], all: DefectItem[]): string[] => {
+  const period = [...new Set(included.map(d => d.orientation))].sort(byStageName);
+  if (!s?.overallStages) return period;
+  const present = new Set(all.map(d => d.orientation));
+  return [...new Set(s.overallStages)].filter(x => present.has(x)).sort(byStageName);
+};
+
 export type StagePart = 'drawing' | 'grid' | 'table' | 'photos';
 export const STAGE_PARTS: StagePart[] = ['drawing', 'grid', 'table', 'photos'];
 export const stagePartsOf = (s?: Partial<ReportSettings>): Record<StagePart, boolean> => ({
@@ -248,7 +262,7 @@ export const measureOf = (d: DefectItem, types: DefectType[]) => {
 // The paragraph the report writes by itself under each section's title (the editor lets it be
 // rewritten by hand).
 export function autoTexts(o: ReportOptions): Record<SectionKey, string> {
-  const { period, included } = o;
+  const { period, included, all } = o;
   const st = fullSettings(o.settings);
   const today = fmtDate(o.asOf || new Date());
   const stages = [...new Set(included.map(d => d.orientation))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -278,7 +292,9 @@ export function autoTexts(o: ReportOptions): Record<SectionKey, string> {
     stages:
       'The remediation works carried out on each active stage: the façade reference drawing, the drop/level grid with every defect worked this period marked, and the Before / During / After photographic evidence for each defect.',
     matrix: 'Every defect worked during this reporting period, sorted by drop and level within each stage, with its photographic evidence status and remediation progress.',
-    overall: `Cumulative defect resolution across the stages in this issue (every defect of each stage, not only this period's), as at ${today}.`,
+    overall: o.settings?.overallStages
+      ? `Cumulative defect resolution across ${overallStagesOf(o.settings, included, all).map(titleCase).join(', ').replace(/, ([^,]*)$/, ' and $1') || 'the stages selected'} (every defect of each stage, not only this period's), as at ${today}.`
+      : `Cumulative defect resolution across the stages in this issue (every defect of each stage, not only this period's), as at ${today}.`,
     byType: `Every defect identified on ${stagesText}, by defect type${st.noQuantities ? '' : ' and quantity'}, and how much of it has been repaired, as at ${today}.`,
   };
 }
@@ -557,7 +573,7 @@ export function buildReportHtml(o: ReportOptions): string {
   </section>`;
 
   // ── 06 overall progress (whole stages, cumulative) + 07 by defect type
-  const stageAll = stages.map(s => {
+  const stageAll = overallStagesOf(o.settings, included, all).map(s => {
     const list = all.filter(d => d.orientation === s);
     const done = list.filter(d => d.status === 'COMPLETED').length;
     const wip = list.filter(d => d.status === 'IN PROGRESS').length;
