@@ -167,6 +167,7 @@ const DICT: Record<string, { en: string; fa: string }> = {
   'Stages de esta sección': { en: "Stages in this section", fa: 'مراحل این بخش' },
   'Añadir texto': { en: "Add text", fa: 'افزودن متن' },
   'Texto bajo el título de este stage (opcional).': { en: "Text under this stage's title (optional).", fa: 'متن زیر عنوان این مرحله (اختیاری).' },
+  'Opciones': { en: 'Options', fa: 'گزینه‌ها' },
   'Informes de avance': { en: 'Progress reports', fa: 'گزارش‌های پیشرفت' },
   'Nuevo informe': { en: 'New report', fa: 'گزارش جدید' },
   'Todavía no hay informes de este edificio.': { en: 'No reports for this building yet.', fa: 'هنوز گزارشی برای این ساختمان نیست.' },

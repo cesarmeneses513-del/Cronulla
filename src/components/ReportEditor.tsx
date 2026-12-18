@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu, Lock } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu, Lock, SlidersHorizontal } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import {
@@ -127,6 +127,8 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
   };
   const [openText, setOpenText] = useState<SectionKey | null>(null);
   const [openStageText, setOpenStageText] = useState<string | null>(null);
+  // Sections 04–06: their options stay folded until "Options" is tapped.
+  const [openOpts, setOpenOpts] = useState<SectionKey | null>(null);
   // Sections 01–07 in the chosen order; moving one swaps it with its neighbour.
   const order = orderOf(settings);
   const nums = numbersOf(settings);
@@ -522,6 +524,16 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                         <Pencil className="w-3 h-3" />
                         {settings.texts[s.key] !== undefined ? t('Texto editado') : t('Editar texto')}
                       </button>
+                      {(s.key === 'stages' || s.key === 'matrix' || s.key === 'overall') && (
+                        <button
+                          onClick={() => setOpenOpts(k => (k === s.key ? null : s.key))}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline"
+                        >
+                          <SlidersHorizontal className="w-3 h-3" />
+                          {t('Opciones')}
+                          {openOpts === s.key ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                        </button>
+                      )}
                       <label className="inline-flex items-center gap-1 text-[11px] text-slate-500">
                         <input
                           type="checkbox"
@@ -548,7 +560,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                       )}
                     </div>
                   )}
-                  {s.key === 'stages' && on && (
+                  {s.key === 'stages' && on && openOpts === 'stages' && (
                     <div className="ml-11 mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg bg-slate-50 px-2.5 py-2">
                       {STAGE_PARTS.map(part => (
                         <div key={part} className="flex items-center justify-between gap-2">
@@ -566,7 +578,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                       ))}
                     </div>
                   )}
-                  {s.key === 'overall' && on && (() => {
+                  {s.key === 'overall' && on && openOpts === 'overall' && (() => {
                     const o = options();
                     const every = allStagesOf(o.all);
                     const chosen = overallStagesOf(settings, o.included, o.all);
@@ -603,7 +615,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                       </div>
                     );
                   })()}
-                  {s.key === 'stages' && on && (() => {
+                  {s.key === 'stages' && on && openOpts === 'stages' && (() => {
                     const o = options();
                     const list = allStagesOf(o.included);
                     if (!list.length) return null;
@@ -657,7 +669,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                       </div>
                     );
                   })()}
-                  {s.key === 'stages' && on && (() => {
+                  {s.key === 'stages' && on && openOpts === 'stages' && (() => {
                     const o = options();
                     const every = allStagesOf(o.all).filter(x => !!o.stageImage(x));
                     if (!every.length) return null;
@@ -694,7 +706,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                       </div>
                     );
                   })()}
-                  {s.key === 'matrix' && on && (
+                  {s.key === 'matrix' && on && openOpts === 'matrix' && (
                     <div className="ml-11 mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg bg-slate-50 px-2.5 py-2">
                       {MATRIX_PARTS.map(part => (
                         <div key={part} className="flex items-center justify-between gap-2">
@@ -706,7 +718,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                       ))}
                     </div>
                   )}
-                  {s.key === 'stages' && (
+                  {s.key === 'stages' && on && openOpts === 'stages' && (
                     <div className="ml-11 mt-1">
                       <button onClick={() => setPicking(p => !p)} className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline">
                         {picking ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
