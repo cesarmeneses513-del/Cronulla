@@ -21,6 +21,7 @@ import {
 import { DefectItem, DefectPhoto, PhotoPhase } from '../types/inspection';
 import {
   withCover,
+  overviewRowsOf,
   fullOrderOf,
   numbersAll,
   isPointKey,
@@ -352,14 +353,8 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   let mark0 = body.length;
   body.push(...sectionTitle(nums.overview || '', sectionTitleOf(st, 'overview'), sectionTitleOf(st, 'overview').toUpperCase(), o.projectName, brk('overview')), ...text('overview'));
   const kv = (k: string, v: string) => new TableRow({ children: [cell(k, { color: GREY, size: 15, bold: true, width: 35 }), cell(v, { width: 65 })] });
-  body.push(
-    table([
-      kv('PROJECT', `${o.projectName} – Façade Remediation`),
-      kv('LOCATION', o.address || '—'),
-      kv('ACTIVE STAGE', stagesText || '—'),
-      kv('REPORTING PERIOD', periodText),
-    ])
-  );
+  const ovRows = overviewRowsOf(o).filter(([k, v]) => k.trim() || v.trim());
+  if (ovRows.length) body.push(table(ovRows.map(([k, v]) => kv(k, v))));
   keepFrom(mark0, 'overview');
   mark0 = body.length;
   body.push(...sectionTitle(nums.summary || '', sectionTitleOf(st, 'summary'), sectionTitleOf(st, 'summary').toUpperCase(), o.projectName, brk('summary')), ...text('summary'));

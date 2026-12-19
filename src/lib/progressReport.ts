@@ -152,6 +152,8 @@ export interface ReportSettings {
   stageForecast?: Record<string, OverallEdit>;
   // Which columns of section 06 are shown (missing: the numbers yes; forecast and status as overallForecast).
   overallCols?: Partial<Record<OverallCol, boolean>>;
+  // Section 01's table written by hand (label, value); missing: the automatic rows.
+  overviewRows?: [string, string][];
   // Section titles written by hand (missing or empty: the usual one).
   titles?: Partial<Record<SectionKey, string>>;
   // A table and photos added at the end of a section, as in the extra points.
@@ -233,6 +235,19 @@ const statusPill = (v: string) => {
   const k = v.toLowerCase();
   const cls = /complete|done/.test(k) ? 'ok' : /delay|hold|behind|risk/.test(k) ? 'bad' : /not started|pending/.test(k) ? 'todo' : 'wip';
   return `<span class="pill ${cls}">${esc(v)}</span>`;
+};
+
+// Section 01's table: the rows written by hand, otherwise the project, location, stages and period.
+export const overviewRowsOf = (o: ReportOptions): [string, string][] => {
+  if (o.settings?.overviewRows) return o.settings.overviewRows;
+  const p = withCover(o);
+  const stages = [...new Set(o.included.map(d => d.orientation))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return [
+    ['PROJECT', `${p.projectName} – Façade Remediation`],
+    ['LOCATION', p.address || '—'],
+    ['ACTIVE STAGE', stages.map(titleCase).join(' and ') || '—'],
+    ['REPORTING PERIOD', `${fmtDate(o.period.from)} – ${fmtDate(o.period.to)}`],
+  ];
 };
 
 export const SECTION_TITLES: Record<SectionKey, string> = {
@@ -625,12 +640,10 @@ export function buildReportHtml(o0: ReportOptions): string {
   };
   if (on.overview) html += `${open('overview')}${header(T('overview').toUpperCase())}
     <h3><i>${nums.overview}</i> ${esc(T('overview'))}</h3>${text('overview')}
-    <table class="kv">
-      <tr><th>PROJECT</th><td>${esc(o.projectName)} – Façade Remediation</td></tr>
-      <tr><th>LOCATION</th><td>${esc(o.address || '—')}</td></tr>
-      <tr><th>ACTIVE STAGE</th><td>${esc(stagesText || '—')}</td></tr>
-      <tr><th>REPORTING PERIOD</th><td>${esc(periodText)}</td></tr>
-    </table></section>`;
+    ${(() => {
+      const rows = overviewRowsOf(o).filter(([k, v]) => k.trim() || v.trim());
+      return rows.length ? `<table class="kv">${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>` : '';
+    })()}</section>`;
   take('overview');
   if (on.summary) html += `${open('summary')}${header(T('summary').toUpperCase())}
     <h3><i>${nums.summary}</i> ${esc(T('summary'))}</h3>

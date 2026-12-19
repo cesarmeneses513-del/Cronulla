@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu, Lock, Plus } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileType2, Loader2, MoreHorizontal, Trash2, Check, AlertTriangle, Pencil, RotateCcw, Menu, Lock, Plus, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import {
@@ -16,6 +16,7 @@ import {
   titleCase,
   allStagesOf,
   overallStagesOf,
+  overviewRowsOf,
   STATUS_CHOICES,
   overallColsOf,
   overallRow,
@@ -644,6 +645,41 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                       </label>
                     </div>
                   )}
+                  {s.key === 'overview' && on && openOpts === 'overview' && (() => {
+                    const rows = overviewRowsOf(options());
+                    const own = !!settings.overviewRows;
+                    const put = (next: [string, string][]) => setSettings({ overviewRows: next });
+                    return (
+                      <div className="ml-11 mt-2 rounded-lg bg-slate-50 px-2.5 py-2">
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-[11px] font-medium text-slate-600">{t('Tabla del proyecto')}</span>
+                          {own && (
+                            <button onClick={() => setSettings({ overviewRows: undefined })} className="text-[11px] font-medium text-blue-700 hover:underline">
+                              {t('Volver a la tabla automática')}
+                            </button>
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          {rows.map(([k, v], ri) => (
+                            <div key={ri} className="grid grid-cols-[7rem_1fr_auto] items-center gap-1">
+                              <input
+                                value={k}
+                                onChange={e => put(rows.map((r, j) => (j === ri ? [e.target.value, r[1]] : r)))}
+                                className={`${field} !text-[10px] font-semibold uppercase`}
+                              />
+                              <input value={v} onChange={e => put(rows.map((r, j) => (j === ri ? [r[0], e.target.value] : r)))} className={field} />
+                              <button onClick={() => put(rows.filter((_, j) => j !== ri))} title={t('Quitar fila')} className="p-1 text-slate-400 hover:text-red-600">
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                        <button onClick={() => put([...rows, ['', '']])} className="mt-1.5 text-[11px] font-medium text-blue-700 hover:underline">
+                          + {t('Fila')}
+                        </button>
+                      </div>
+                    );
+                  })()}
                   {s.key === 'summary' && on && openOpts === 'summary' && (() => {
                     const o = options();
                     const every = allStagesOf(o.all);

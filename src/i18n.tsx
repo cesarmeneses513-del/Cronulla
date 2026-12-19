@@ -180,6 +180,8 @@ const DICT: Record<string, { en: string; fa: string }> = {
   'Estado vacío: se calcula solo (en gris). Puedes escribir cualquier fecha, p. ej. "Feb 2027".': { en: 'Empty status: worked out automatically (in grey). Any date can be written, e.g. "Feb 2027".', fa: 'وضعیت خالی: خودکار محاسبه می‌شود (خاکستری). هر تاریخی می‌توانید بنویسید، مثلاً "Feb 2027".' },
   'Valores a mano': { en: "Values by hand", fa: 'مقادیر دستی' },
   'Vacío: el valor de la app (en gris). Si cambias el %, la barra lo sigue.': { en: "Empty: the app's value (in grey). If you change the %, the bar follows it.", fa: 'خالی: مقدار برنامه (خاکستری). اگر % را تغییر دهید، نوار هم تغییر می‌کند.' },
+  'Tabla del proyecto': { en: "Project table", fa: 'جدول پروژه' },
+  'Volver a la tabla automática': { en: "Back to the automatic table", fa: 'بازگشت به جدول خودکار' },
   'Informes de avance': { en: 'Progress reports', fa: 'گزارش‌های پیشرفت' },
   'Nuevo informe': { en: 'New report', fa: 'گزارش جدید' },
   'Todavía no hay informes de este edificio.': { en: 'No reports for this building yet.', fa: 'هنوز گزارشی برای این ساختمان نیست.' },
