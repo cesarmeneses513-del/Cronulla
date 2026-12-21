@@ -4,7 +4,7 @@ import { useI18n } from '../i18n';
 import { DefectItem } from '../types/inspection';
 import { useDefectTypes } from '../lib/defectTypes';
 import { stageImageFor } from '../data/stageImages';
-import { ReportOptions, ReportPeriod, ReportSettings, buildReportHtml, byLocation, customFilled, customOf, workedIn } from '../lib/progressReport';
+import { ReportOptions, ReportPeriod, ReportSettings, SectionKey, AddOnSet, buildReportHtml, byLocation, customFilled, customOf, workedIn } from '../lib/progressReport';
 import { SavedReport, deleteReport, fetchReports, fetchSnapshot, saveReport, setReportHidden, updateReport } from '../lib/progressReports';
 import { ReportEditor, periodOf, shortRange } from './ReportEditor';
 
@@ -216,19 +216,51 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
       window.alert(t('No se pudo guardar el informe.'));
       return;
     }
-    // The extra points carry on from report to report: a new one starts with the latest
-    // report's (titles, texts and tables; the photos are each period's own).
-    if (!saved.settings?.custom && Array.isArray(reports)) {
-      const prev = reports
-        .filter(r => r.id !== saved.id && customOf(r.settings).some(customFilled))
-        .sort((a, b) => b.number - a.number)[0];
-      if (prev) {
-        const custom = customOf(prev.settings)
-          .filter(customFilled)
-          .map((c, i) => ({ id: `p${Date.now().toString(36)}${i}`, title: c.title, text: c.text, ...(c.table ? { table: c.table.map(row => [...row]) } : {}) }));
-        const settings = { ...(saved.settings || {}), custom };
-        if ((await updateReport(saved.id, { settings })) === 'ok') saved.settings = settings;
+    // A new report carries on from the latest one: the cover, the tables (project table, the
+    // section tables and the 06 table) and the extra points (titles, texts and tables). The
+    // photos are each period's own, so they are not copied.
+    const prev = Array.isArray(reports)
+      ? reports.filter(r => r.id !== saved.id).sort((a, b) => b.number - a.number)[0]
+      : undefined;
+    if (prev) {
+      const ps = prev.settings || {};
+      const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+      const settings: Partial<ReportSettings> = { ...(saved.settings || {}) };
+      for (const k of ['coverName', 'coverAddress', 'coverScope', 'overviewRows', 'overallStages', 'overallForecast', 'overallCols', 'stageForecast'] as const) {
+        if (ps[k] !== undefined && settings[k] === undefined) (settings as Record<string, unknown>)[k] = copy(ps[k]);
       }
+      if (ps.extras && !settings.extras) {
+        const extras: NonNullable<ReportSettings['extras']> = {};
+        for (const [k, v] of Object.entries(ps.extras) as [SectionKey, AddOnSet][]) {
+          if (v?.table) extras[k] = { table: copy(v.table), ...(v.tableSize ? { tableSize: v.tableSize } : {}), ...(v.photoCols ? { photoCols: v.photoCols } : {}) };
+        }
+        if (Object.keys(extras).length) settings.extras = extras;
+      }
+      const ids: Record<string, string> = {};
+      if (!settings.custom) {
+        const custom = customOf(ps)
+          .filter(customFilled)
+          .map((c, i) => {
+            const id = `p${Date.now().toString(36)}${i}`;
+            ids[`c:${c.id}`] = `c:${id}`;
+            return {
+              id,
+              title: c.title,
+              text: c.text,
+              ...(c.table ? { table: copy(c.table) } : {}),
+              ...(c.newPage !== undefined ? { newPage: c.newPage } : {}),
+              ...(c.tableSize ? { tableSize: c.tableSize } : {}),
+              ...(c.photoCols ? { photoCols: c.photoCols } : {}),
+            };
+          });
+        if (custom.length) settings.custom = custom;
+      }
+      // The order of the sections and points, with the copied points under their new ids.
+      if (ps.order && !settings.order) settings.order = ps.order.filter(k => !k.startsWith('c:') || ids[k]).map(k => ids[k] || k);
+      const fields: { settings: Partial<ReportSettings>; client?: string; reviewed_by?: string } = { settings };
+      if (!client.trim() && prev.client) fields.client = prev.client;
+      if (!reviewedBy.trim() && prev.reviewed_by) fields.reviewed_by = prev.reviewed_by;
+      if ((await updateReport(saved.id, fields)) === 'ok') Object.assign(saved, fields);
     }
     setCreating(false);
     reload();

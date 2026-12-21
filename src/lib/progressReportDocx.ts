@@ -52,6 +52,7 @@ import {
   textLines,
   inlinePieces,
   type SectionKey,
+  type AddOnSet,
   byLocation,
   dropRank,
   fmtDate,
@@ -207,7 +208,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   // Each section is made apart (dropped when left out), then put together in the chosen order.
   const parts: Partial<Record<SectionKey, (Paragraph | Table)[]>> = {};
   const keepFrom = (start: number, k: SectionKey) => {
-    if (body.length > start) body.push(...addOns(st.extras?.[k]?.table, st.extras?.[k]?.photos));
+    if (body.length > start) body.push(...addOns(st.extras?.[k]));
     const made = body.splice(start);
     if (on[k]) parts[k] = made;
   };
@@ -241,18 +242,25 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
   };
 
   // A table and photos (in the extra points and at the end of any section).
-  const addOns = (tbl?: string[][], photos: string[] = []): (Paragraph | Table)[] => {
+  const addOns = (a?: AddOnSet): (Paragraph | Table)[] => {
     const out: (Paragraph | Table)[] = [];
-    const rows = tableRows(tbl);
+    const rows = tableRows(a?.table);
     if (rows.length) {
       const w = rows[0].map(() => 100 / rows[0].length);
+      const size = [undefined, 16, 13][a?.tableSize ?? 0];
       out.push(
-        table([headRow(rows[0], w), ...rows.slice(1).map(r => new TableRow({ children: r.map((x, ci) => cell(x, { width: w[ci] })) }))]),
+        table([headRow(rows[0], w), ...rows.slice(1).map(r => new TableRow({ children: r.map((x, ci) => cell(x, { width: w[ci], size })) }))]),
         p('', { after: 120 })
       );
     }
-    const ims = photos.map(u => picture(img(u, 640), 320, 240)).filter((x): x is ImageRun => !!x);
-    for (let k = 0; k < ims.length; k += 2) out.push(p(k + 1 < ims.length ? [ims[k], t('   '), ims[k + 1]] : [ims[k]], { after: 120 }));
+    const n = a?.photoCols ?? 2;
+    const [pw, ph] = n === 1 ? [640, 420] : n === 3 ? [206, 150] : [320, 240];
+    const ims = (a?.photos ?? []).map(u => picture(img(u, 640), pw, ph)).filter((x): x is ImageRun => !!x);
+    for (let k = 0; k < ims.length; k += n) {
+      const row: (TextRun | ImageRun)[] = [];
+      ims.slice(k, k + n).forEach((im, i) => row.push(...(i ? [t('   '), im] : [im])));
+      out.push(p(row, { after: 120 }));
+    }
     return out;
   };
 
@@ -737,7 +745,7 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
         ...(own ? [] : [p('', { after: 200 })]),
         ...sectionTitle(numsAll[key], title, title.toUpperCase(), o.projectName, own),
         ...lines(c.text),
-        ...addOns(c.table, c.photos),
+        ...addOns(c),
       ];
     });
   full.forEach(k => body.push(...((isPointKey(k) ? pointParts[k] : parts[k as SectionKey]) || [])));

@@ -157,7 +157,7 @@ export interface ReportSettings {
   // Section titles written by hand (missing or empty: the usual one).
   titles?: Partial<Record<SectionKey, string>>;
   // A table and photos added at the end of a section, as in the extra points.
-  extras?: Partial<Record<SectionKey, { table?: string[][]; photos?: string[] }>>;
+  extras?: Partial<Record<SectionKey, AddOnSet>>;
 }
 // Section 02 stage by stage: this issue's defects of each stage; a stage with none this period
 // (added by hand) counts every defect of its own (`whole`).
@@ -304,6 +304,18 @@ export interface CustomSection {
   photos?: string[];
   // Starts on a new page (missing: only the first point does).
   newPage?: boolean;
+  // Table text: 0 normal, 1 small, 2 very small. Photos per row (missing: 2).
+  tableSize?: TableSize;
+  photoCols?: PhotoCols;
+}
+export type TableSize = 0 | 1 | 2;
+export type PhotoCols = 1 | 2 | 3;
+// A table and photos added by hand, with their sizes.
+export interface AddOnSet {
+  table?: string[][];
+  photos?: string[];
+  tableSize?: TableSize;
+  photoCols?: PhotoCols;
 }
 // The points added by hand (reports from before them: their Programme / Next period / Risks texts).
 export const customOf = (s?: Partial<ReportSettings>): CustomSection[] =>
@@ -613,24 +625,27 @@ export function buildReportHtml(o0: ReportOptions): string {
   const parts: Partial<Record<SectionKey, string>> = {};
   const T = (k: SectionKey) => sectionTitleOf(st, k);
   // A table and photos (in the extra points and at the end of any section).
-  const addOns = (tbl?: string[][], photos: string[] = []) => {
-    const rows = tableRows(tbl);
+  const addOns = (a?: AddOnSet) => {
+    const rows = tableRows(a?.table);
+    const photos = a?.photos ?? [];
+    const size = ['', ' tsm', ' txs'][a?.tableSize ?? 0] ?? '';
     const table = rows.length
-      ? `<table class="grid"><thead><tr>${rows[0].map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows
+      ? `<table class="grid${size}"><thead><tr>${rows[0].map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows
           .slice(1)
           .map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`)
           .join('')}</tbody></table>`
       : '';
-    const pics = Array.from({ length: Math.ceil(photos.length / 2) }, (_, k) =>
-      `<div class="cpics">${photos
-        .slice(k * 2, k * 2 + 2)
-        .map(u => `<img src="${esc(img(u, 640))}"/>`)
+    const n = a?.photoCols ?? 2;
+    const pics = Array.from({ length: Math.ceil(photos.length / n) }, (_, k) =>
+      `<div class="cpics c${n}">${photos
+        .slice(k * n, k * n + n)
+        .map(u => `<img src="${esc(img(u, n === 1 ? 1200 : 640))}"/>`)
         .join('')}</div>`
     ).join('');
     return table + pics;
   };
   const take = (k: SectionKey) => {
-    const more = html ? addOns(st.extras?.[k]?.table, st.extras?.[k]?.photos) : '';
+    const more = html ? addOns(st.extras?.[k]) : '';
     if (more) {
       const at = html.lastIndexOf('</section>');
       html = at < 0 ? html + more : html.slice(0, at) + more + html.slice(at);
@@ -844,7 +859,7 @@ export function buildReportHtml(o0: ReportOptions): string {
       const key = `c:${c.id}`;
       const title = c.title.trim() || 'Notes';
       const cont = key !== firstOn && !pointStartsPage(st, c);
-      pointParts[key] = `<section class="page${cont ? ' cont' : ''}">${header(title.toUpperCase())}<h3><i>${numsAll[key]}</i> ${esc(title)}</h3>${paras(c.text)}${addOns(c.table, c.photos)}</section>`;
+      pointParts[key] = `<section class="page${cont ? ' cont' : ''}">${header(title.toUpperCase())}<h3><i>${numsAll[key]}</i> ${esc(title)}</h3>${paras(c.text)}${addOns(c)}</section>`;
     });
   html = cover + full.map(k => (isPointKey(k) ? pointParts[k] : parts[k as SectionKey]) || '').join('');
   html += `<section class="page cont">${closing}</section>`;
@@ -964,6 +979,7 @@ p{margin:6px 0 10px;color:#374151}p.li{display:flex;gap:7px;margin:3px 0 3px 10p
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}.dot.g{background:#15803d}.dot.a{background:#f59e0b}.dot.n{background:#9ca3af}
 table.grid{width:100%;border-collapse:collapse;margin:6px 0}.grid th{font-size:8px;letter-spacing:.08em;color:#6b7280;text-align:left;border-bottom:1.5px solid #111827;padding:6px 5px}
 .grid td{padding:6px 5px;border-bottom:1px solid #e5e7eb;vertical-align:middle}.n{text-align:right}.c{text-align:center}
+.grid.tsm th{font-size:7px;padding:3px 4px}.grid.tsm td{font-size:9.5px;padding:3px 4px}.grid.txs th{font-size:6.5px;padding:2px 3px}.grid.txs td{font-size:8px;padding:1.5px 3px}
 .grid tr.band td{background:#1e3a8a;color:#fff;font-weight:700;font-size:9px;letter-spacing:.08em}.grid tr.tot td{border-top:1.5px solid #111827}
 .pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:8.5px;font-weight:700;white-space:nowrap}.pill.ok{background:#dcfce7;color:#15803d}.pill.wip{background:#fef3c7;color:#b45309}.pill.todo{background:#f3f4f6;color:#6b7280}.pill.bad{background:#fee2e2;color:#b91c1c}
 .tick{display:inline-flex;width:15px;height:15px;border-radius:50%;background:#15803d;color:#fff;font-size:9px;align-items:center;justify-content:center}.dash{color:#9ca3af}
@@ -975,7 +991,7 @@ table.grid{width:100%;border-collapse:collapse;margin:6px 0}.grid th{font-size:8
 table.matrix{border-collapse:collapse;margin:8px auto;page-break-inside:avoid}.matrix th,.matrix td{border:1px solid #d1d5db;padding:3px 5px;text-align:center;font-size:8.5px;min-width:30px}.matrix th{background:#f3f4f6;color:#374151}
 table.evidence{width:100%;border-collapse:collapse}.evidence th{background:#111827;color:#fff;font-size:8px;letter-spacing:.08em;text-align:left;padding:6px}
 .evidence td{vertical-align:top;padding:5px;border-bottom:1px solid #e5e7eb;width:27%}.evidence td.who{width:19%;background:#f9fafb;border-left:3px solid #1e3a8a;font-size:9.5px}
-.evidence tr{page-break-inside:avoid}figure{margin:0 0 5px}.cpics{display:flex;gap:4mm;margin:3mm 0}.cpics img{width:calc(50% - 2mm);height:62mm;object-fit:cover;border-radius:5px}figure img{width:100%;height:30mm;object-fit:cover;border-radius:5px;display:block}
+.evidence tr{page-break-inside:avoid}figure{margin:0 0 5px}.cpics{display:flex;gap:4mm;margin:3mm 0}.cpics img{width:calc(50% - 2mm);height:62mm;object-fit:cover;border-radius:5px}.cpics.c1 img{width:100%;height:115mm}.cpics.c3 img{width:calc((100% - 8mm) / 3);height:42mm}figure img{width:100%;height:30mm;object-fit:cover;border-radius:5px;display:block}
 figcaption{font-size:7.5px;color:#6b7280;margin-top:1px}.new{display:inline-block;background:#3b5bdb;color:#fff;font-size:6.5px;padding:1px 6px;border-radius:7px;margin-top:2px;letter-spacing:.06em}
 .empty{height:30mm;border-radius:5px;background:#f3f4f6;color:#9ca3af;font-size:7.5px;display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.06em}
 @media screen{body{background:#e5e7eb;padding:12px 0}#out{transform:scale(var(--fit,1));transform-origin:0 0;width:794px}@media print{#out{transform:none!important;margin:0!important;width:auto!important}}.sheet{margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.15)}}

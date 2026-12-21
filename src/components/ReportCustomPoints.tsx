@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { ImagePlus, Loader2, Menu, Plus, Table2, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { CustomSection } from '../lib/progressReport';
+import { AddOnSet, CustomSection, PhotoCols, TableSize } from '../lib/progressReport';
 import { uploadPhoto } from '../lib/supabase';
 import { useDragReorder } from '../lib/useDragReorder';
 import { RichTextarea } from './RichTextarea';
@@ -71,6 +71,44 @@ const TableEditor: React.FC<{ rows: string[][]; onChange: (rows: string[][] | un
           {t('Quitar tabla')}
         </button>
       </div>
+    </div>
+  );
+};
+
+// How big the table text is and how many photos go in each row (in the report).
+const SizeControls: React.FC<{ value: AddOnSet; onChange: (v: Partial<AddOnSet>) => void }> = ({ value, onChange }) => {
+  const { t } = useI18n();
+  const seg = (on: boolean) =>
+    `px-2 py-0.5 text-[11px] border first:rounded-l-md last:rounded-r-md -ml-px first:ml-0 ${on ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`;
+  const hasTable = !!value.table;
+  const hasPhotos = !!value.photos?.length;
+  if (!hasTable && !hasPhotos) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-slate-500">
+      {hasTable && (
+        <div className="flex items-center gap-1.5">
+          {t('Tamaño de la tabla')}
+          <div className="flex">
+            {(['Normal', 'Pequeña', 'Muy pequeña'] as const).map((l, i) => (
+              <button key={l} onClick={() => onChange({ tableSize: i as TableSize })} className={seg((value.tableSize ?? 0) === i)}>
+                {t(l)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {hasPhotos && (
+        <div className="flex items-center gap-1.5">
+          {t('Fotos por fila')}
+          <div className="flex">
+            {([1, 2, 3] as const).map(n => (
+              <button key={n} onClick={() => onChange({ photoCols: n as PhotoCols })} className={seg((value.photoCols ?? 2) === n)}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -152,6 +190,7 @@ export const Point: React.FC<{
             ))}
           </div>
         )}
+        <SizeControls value={c} onChange={v => onChange({ ...latest.current, ...v })} />
         <div className="flex flex-wrap gap-2 mt-2">
           {!c.table && (
             <button
@@ -193,8 +232,8 @@ export const Point: React.FC<{
 
 // A table and photos for any section (the same as in the extra points).
 export const SectionAddOns: React.FC<{
-  value: { table?: string[][]; photos?: string[] };
-  onChange: (v: { table?: string[][]; photos?: string[] }) => void;
+  value: AddOnSet;
+  onChange: (v: AddOnSet) => void;
 }> = ({ value, onChange }) => {
   const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -243,6 +282,7 @@ export const SectionAddOns: React.FC<{
           ))}
         </div>
       )}
+      <SizeControls value={value} onChange={v => onChange({ ...latest.current, ...v })} />
       <div className="flex flex-wrap gap-2 mt-2">
         {!value.table && (
           <button onClick={() => onChange({ ...value, table: [['', '', ''], ['', '', '']] })} className={btn}>
