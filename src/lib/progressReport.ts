@@ -307,6 +307,7 @@ export interface CustomSection {
   // Table text: 0 normal, 1 small, 2 very small. Photos per row (missing: 2).
   tableSize?: TableSize;
   photoCols?: PhotoCols;
+  photoSize?: number;
 }
 export type TableSize = 0 | 1 | 2;
 export type PhotoCols = 1 | 2 | 3;
@@ -316,7 +317,13 @@ export interface AddOnSet {
   photos?: string[];
   tableSize?: TableSize;
   photoCols?: PhotoCols;
+  // How wide the photos are, in % of the page width (missing: 100).
+  photoSize?: number;
 }
+// The photos' width in % (40 to 100).
+export const photoSizeOf = (a?: AddOnSet) => Math.min(100, Math.max(40, Math.round(a?.photoSize ?? 100)));
+// Photos alone in their row are shown whole and sharper.
+export const photoWidthPx = (a?: AddOnSet) => ((a?.photoCols ?? 2) === 1 ? 1600 : 640);
 // The points added by hand (reports from before them: their Programme / Next period / Risks texts).
 export const customOf = (s?: Partial<ReportSettings>): CustomSection[] =>
   s?.custom ??
@@ -636,10 +643,11 @@ export function buildReportHtml(o0: ReportOptions): string {
           .join('')}</tbody></table>`
       : '';
     const n = a?.photoCols ?? 2;
+    const sz = photoSizeOf(a);
     const pics = Array.from({ length: Math.ceil(photos.length / n) }, (_, k) =>
-      `<div class="cpics c${n}">${photos
+      `<div class="cpics c${n}" style="width:${sz}%;--s:${sz / 100}">${photos
         .slice(k * n, k * n + n)
-        .map(u => `<img src="${esc(img(u, n === 1 ? 1200 : 640))}"/>`)
+        .map(u => `<img src="${esc(img(u, photoWidthPx(a)))}"/>`)
         .join('')}</div>`
     ).join('');
     return table + pics;
@@ -991,7 +999,7 @@ table.grid{width:100%;border-collapse:collapse;margin:6px 0}.grid th{font-size:8
 table.matrix{border-collapse:collapse;margin:8px auto;page-break-inside:avoid}.matrix th,.matrix td{border:1px solid #d1d5db;padding:3px 5px;text-align:center;font-size:8.5px;min-width:30px}.matrix th{background:#f3f4f6;color:#374151}
 table.evidence{width:100%;border-collapse:collapse}.evidence th{background:#111827;color:#fff;font-size:8px;letter-spacing:.08em;text-align:left;padding:6px}
 .evidence td{vertical-align:top;padding:5px;border-bottom:1px solid #e5e7eb;width:27%}.evidence td.who{width:19%;background:#f9fafb;border-left:3px solid #1e3a8a;font-size:9.5px}
-.evidence tr{page-break-inside:avoid}figure{margin:0 0 5px}.cpics{display:flex;gap:4mm;margin:3mm 0}.cpics img{width:calc(50% - 2mm);height:62mm;object-fit:cover;border-radius:5px}.cpics.c1 img{width:100%;height:115mm}.cpics.c3 img{width:calc((100% - 8mm) / 3);height:42mm}figure img{width:100%;height:30mm;object-fit:cover;border-radius:5px;display:block}
+.evidence tr{page-break-inside:avoid}figure{margin:0 0 5px}.cpics{display:flex;justify-content:center;gap:4mm;margin:3mm auto}.cpics img{width:calc(50% - 2mm);height:calc(62mm * var(--s,1));object-fit:cover;border-radius:5px}.cpics.c1 img{width:100%;height:auto;max-height:215mm;object-fit:contain}.cpics.c3 img{width:calc((100% - 8mm) / 3);height:calc(42mm * var(--s,1))}figure img{width:100%;height:30mm;object-fit:cover;border-radius:5px;display:block}
 figcaption{font-size:7.5px;color:#6b7280;margin-top:1px}.new{display:inline-block;background:#3b5bdb;color:#fff;font-size:6.5px;padding:1px 6px;border-radius:7px;margin-top:2px;letter-spacing:.06em}
 .empty{height:30mm;border-radius:5px;background:#f3f4f6;color:#9ca3af;font-size:7.5px;display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.06em}
 @media screen{body{background:#e5e7eb;padding:12px 0}#out{transform:scale(var(--fit,1));transform-origin:0 0;width:794px}@media print{#out{transform:none!important;margin:0!important;width:auto!important}}.sheet{margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.15)}}

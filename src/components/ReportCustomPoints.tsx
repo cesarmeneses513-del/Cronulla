@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { ImagePlus, Loader2, Menu, Plus, Table2, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { AddOnSet, CustomSection, PhotoCols, TableSize } from '../lib/progressReport';
+import { AddOnSet, CustomSection, PhotoCols, TableSize, photoSizeOf } from '../lib/progressReport';
 import { uploadPhoto } from '../lib/supabase';
 import { useDragReorder } from '../lib/useDragReorder';
 import { RichTextarea } from './RichTextarea';
@@ -108,6 +108,21 @@ const SizeControls: React.FC<{ value: AddOnSet; onChange: (v: Partial<AddOnSet>)
             ))}
           </div>
         </div>
+      )}
+      {hasPhotos && (
+        <label className="flex items-center gap-1.5">
+          {t('Tamaño de las fotos')}
+          <input
+            type="range"
+            min={40}
+            max={100}
+            step={5}
+            value={photoSizeOf(value)}
+            onChange={e => onChange({ photoSize: Number(e.target.value) })}
+            className="w-28 accent-slate-800"
+          />
+          <span className="w-8 tabular-nums text-slate-700">{photoSizeOf(value)}%</span>
+        </label>
       )}
     </div>
   );

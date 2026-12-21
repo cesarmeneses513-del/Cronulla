@@ -232,7 +232,7 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
       if (ps.extras && !settings.extras) {
         const extras: NonNullable<ReportSettings['extras']> = {};
         for (const [k, v] of Object.entries(ps.extras) as [SectionKey, AddOnSet][]) {
-          if (v?.table) extras[k] = { table: copy(v.table), ...(v.tableSize ? { tableSize: v.tableSize } : {}), ...(v.photoCols ? { photoCols: v.photoCols } : {}) };
+          if (v?.table) extras[k] = { table: copy(v.table), ...(v.tableSize ? { tableSize: v.tableSize } : {}), ...(v.photoCols ? { photoCols: v.photoCols } : {}), ...(v.photoSize ? { photoSize: v.photoSize } : {}) };
         }
         if (Object.keys(extras).length) settings.extras = extras;
       }
@@ -251,6 +251,7 @@ export const ReportBuilder: React.FC<ReportBuilderProps> = ({ items, projectId, 
               ...(c.newPage !== undefined ? { newPage: c.newPage } : {}),
               ...(c.tableSize ? { tableSize: c.tableSize } : {}),
               ...(c.photoCols ? { photoCols: c.photoCols } : {}),
+              ...(c.photoSize ? { photoSize: c.photoSize } : {}),
             };
           });
         if (custom.length) settings.custom = custom;

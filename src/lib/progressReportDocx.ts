@@ -53,6 +53,8 @@ import {
   inlinePieces,
   type SectionKey,
   type AddOnSet,
+  photoSizeOf,
+  photoWidthPx,
   byLocation,
   dropRank,
   fmtDate,
@@ -230,8 +232,8 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
     ...(on.stages ? stages.filter(x => stagePartsOf(st, x).drawing).map(fcrsUrl) : []),
     ...(on.stages ? markingStagesOf(st, o.stageImage).map(m => img(o.stageImage(m)!, 800)) : []),
     ...(on.stages ? included.filter(d => stagePartsOf(st, d.orientation).photos) : []).flatMap(d => (['BEFORE', 'IN PROGRESS', 'COMPLETED'] as PhotoPhase[]).flatMap(ph => pick(d, ph).map(photoUrl))),
-    ...customOf(st).flatMap(c => (c.photos || []).map(u => img(u, 640))),
-    ...SECTION_KEYS.filter(k => on[k]).flatMap(k => (st.extras?.[k]?.photos || []).map(u => img(u, 640))),
+    ...customOf(st).flatMap(c => (c.photos || []).map(u => img(u, photoWidthPx(c)))),
+    ...SECTION_KEYS.filter(k => on[k]).flatMap(k => (st.extras?.[k]?.photos || []).map(u => img(u, photoWidthPx(st.extras?.[k])))),
   ].filter(Boolean);
   const pics = await loadPics(urls, onProgress);
   const picture = (url: string, maxW: number, maxH = 9999) => {
@@ -254,8 +256,9 @@ export async function buildReportDocx(o0: ReportOptions, onProgress: (done: numb
       );
     }
     const n = a?.photoCols ?? 2;
-    const [pw, ph] = n === 1 ? [640, 420] : n === 3 ? [206, 150] : [320, 240];
-    const ims = (a?.photos ?? []).map(u => picture(img(u, 640), pw, ph)).filter((x): x is ImageRun => !!x);
+    const k = photoSizeOf(a) / 100;
+    const [pw, ph] = n === 1 ? [640, 860] : n === 3 ? [206, 150] : [320, 240];
+    const ims = (a?.photos ?? []).map(u => picture(img(u, photoWidthPx(a)), Math.round(pw * k), Math.round(ph * k))).filter((x): x is ImageRun => !!x);
     for (let k = 0; k < ims.length; k += n) {
       const row: (TextRun | ImageRun)[] = [];
       ims.slice(k, k + n).forEach((im, i) => row.push(...(i ? [t('   '), im] : [im])));
