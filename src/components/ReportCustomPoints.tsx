@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ImagePlus, Loader2, Menu, Plus, Table2, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ImagePlus, Loader2, Menu, Pencil, Plus, Table2, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { AddOnSet, CustomSection, PhotoCols, TableSize, photoSizeOf } from '../lib/progressReport';
 import { uploadPhoto } from '../lib/supabase';
@@ -136,9 +136,12 @@ export const Point: React.FC<{
   active: boolean;
   // Starts on a new page when the point doesn't say.
   newPageDefault?: boolean;
+  // The editing fields are shown only when open (missing: always).
+  open?: boolean;
+  onToggle?: () => void;
   onChange: (c: CustomSection) => void;
   onRemove: () => void;
-}> = ({ c, number, handle, row, active, newPageDefault = false, onChange, onRemove }) => {
+}> = ({ c, number, handle, row, active, newPageDefault = false, open = true, onToggle, onChange, onRemove }) => {
   const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
@@ -163,12 +166,16 @@ export const Point: React.FC<{
   const btn = 'inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50';
   return (
     <div {...row} className={`px-3 py-3 border-b border-slate-100 transition-colors ${active ? 'bg-blue-50' : 'bg-amber-50/30'}`}>
-      <div className="flex items-center gap-2 mb-2">
+      <div className={`flex items-center gap-2 ${open ? 'mb-2' : 'mb-1'}`}>
         <span {...handle} title={t('Arrastra para mover')} className="p-1 -m-1 text-slate-400 hover:text-slate-700 select-none">
           <Menu className="w-4 h-4" />
         </span>
         <span className="text-xs font-light text-indigo-500 w-5">{number}</span>
-        <input value={c.title} onChange={e => onChange({ ...c, title: e.target.value })} placeholder={t('Título')} className={`${field} font-semibold`} />
+        {open ? (
+          <input value={c.title} onChange={e => onChange({ ...c, title: e.target.value })} placeholder={t('Título')} className={`${field} font-semibold`} />
+        ) : (
+          <span className={`flex-1 text-xs font-medium truncate ${c.title.trim() ? 'text-slate-900' : 'text-slate-400 italic'}`}>{c.title.trim() || t('Sin título')}</span>
+        )}
         <button
           onClick={() => window.confirm(t('¿Quitar este punto del informe?')) && onRemove()}
           title={t('Eliminar')}
@@ -177,6 +184,16 @@ export const Point: React.FC<{
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
+      {onToggle && (
+        <div className={`ml-11 ${open ? 'mb-2' : ''}`}>
+          <button onClick={onToggle} className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:underline">
+            <Pencil className="w-3 h-3" />
+            {t('Editar')}
+            {open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+          </button>
+        </div>
+      )}
+      {open && (
       <div className="ml-11">
         <label className="mb-1.5 flex items-center gap-1 text-[11px] text-slate-500">
           <input type="checkbox" checked={c.newPage ?? newPageDefault} onChange={e => onChange({ ...latest.current, newPage: e.target.checked })} />
@@ -241,6 +258,7 @@ export const Point: React.FC<{
           />
         </div>
       </div>
+      )}
     </div>
   );
 };

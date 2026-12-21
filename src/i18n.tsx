@@ -188,6 +188,7 @@ const DICT: Record<string, { en: string; fa: string }> = {
   'Muy pequeña': { en: 'Very small', fa: 'خیلی کوچک' },
   'Fotos por fila': { en: 'Photos per row', fa: 'عکس در هر ردیف' },
   'Tamaño de las fotos': { en: 'Photo size', fa: 'اندازه عکس‌ها' },
+  'Sin título': { en: 'Untitled', fa: 'بدون عنوان' },
   'Informes de avance': { en: 'Progress reports', fa: 'گزارش‌های پیشرفت' },
   'Nuevo informe': { en: 'New report', fa: 'گزارش جدید' },
   'Todavía no hay informes de este edificio.': { en: 'No reports for this building yet.', fa: 'هنوز گزارشی برای این ساختمان نیست.' },

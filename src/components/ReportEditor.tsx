@@ -137,7 +137,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
   };
   const [openStageText, setOpenStageText] = useState<string | null>(null);
   // Sections 04–06: their options stay folded until "Options" is tapped.
-  const [openOpts, setOpenOpts] = useState<SectionKey | null>(null);
+  const [openOpts, setOpenOpts] = useState<string | null>(null);
   const [openCover, setOpenCover] = useState(false);
   // Sections 01–07 in the chosen order; moving one swaps it with its neighbour.
   const nums = numbersOf(settings);
@@ -160,6 +160,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
   const addPoint = () => {
     const id = newId();
     setSettings({ custom: [...points, { id, title: '', text: '' }], order: [...full, `c:${id}`] });
+    setOpenOpts(`c:${id}`);
   };
   const firstPointId = points.find(customFilled)?.id;
 
@@ -575,6 +576,8 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({ report, items, build
                     row={drag.rowProps(i)}
                     active={drag.dragging === i}
                     newPageDefault={firstPointId === c.id}
+                    open={openOpts === key}
+                    onToggle={() => setOpenOpts(k => (k === key ? null : key))}
                     onChange={x => updatePoint(c.id, x)}
                     onRemove={() => removePoint(c.id)}
                   />
